@@ -354,7 +354,36 @@ HTTP request
 
 A repository layer should be used consistently where it adds value; simple projects should avoid unnecessary abstraction.
 
-### Supabase database access and Row Level Security
+### Production database (Supabase PostgreSQL)
+
+Production data lives in a hosted **Supabase PostgreSQL 17** database (project `2111584-TutorInn`, region `ap-south-1`). It does not live in the Vercel function, so restarting or redeploying the app does not change or lose data.
+
+**Connection**
+- Vercel's Supabase integration provides `POSTGRES_URL` to the backend for Production and for Preview deployments. Both use the same database, which is why `PASSWORD_PEPPER` is identical in both.
+- The backend reads the URL in `app/core/config.py` in this order: `DATABASE_URL`, `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`.
+- On Vercel, the API refuses to start without one of these. It never falls back to SQLite there, because SQLite files in a serverless function are temporary.
+- The browser never connects to Supabase directly. Only FastAPI does, using SQLAlchemy.
+
+**Schema and migrations**
+- With PostgreSQL, the API never creates or changes tables at startup. `initialize_database()` only checks that every required table exists, and stops with a clear error if a migration is missing.
+- Schema changes are reviewed SQL files in `supabase/migrations/`, applied to Supabase in timestamp order. Matching Alembic revisions live in `backend/alembic/`.
+- 21 of the 24 files are recorded in Supabase's migration history. The other three are idempotent catch-up files that rebuild production's existing state on a clean database, so they change nothing on production:
+  - `20261019164800_catch_up_untracked_tables_and_columns`
+  - `20261119130000_restore_legacy_profile_claim_token_columns`
+  - `20261120010000_align_schema_with_repo_migrations`
+- The `supabase-migration-chain` CI job replays every file on a fresh PostgreSQL 17 database for each pull request, so the chain always builds the full schema.
+- To change the schema:
+  1. Add a new timestamped SQL file. Never edit an applied one.
+  2. Make it idempotent and non-destructive.
+  3. Enable RLS on any new table.
+  4. Let CI replay the chain.
+  5. Apply the file to Supabase, then deploy the code that needs it.
+
+**Persistence check**
+- The demo learning group created on 19 Nov 2026 is still in the database after every redeploy since, including the Preview deployments of PR #47.
+- To repeat the check, create a personal task, redeploy (or wait for the function to go cold), sign in again and confirm the task is still there.
+- `backend/scripts/check_live_workflow.py` exercises create, read, update and delete against the deployed database and removes what it created.
+
 
 - The frontend communicates with the backend through the centralized FastAPI HTTP client; it does not connect directly to Supabase.
 - FastAPI uses SQLAlchemy with the server-side PostgreSQL connection (`DATABASE_URL`, falling back to `POSTGRES_URL`) and enforces TutorInn's own JWT, role, account-status, and ownership checks. Supabase Auth user IDs are not used as TutorInn identities, so policies based on `auth.uid()` would not enforce the application's actual ownership model.
@@ -622,6 +651,25 @@ It runs these steps in order:
 9. Use the refresh token after logout, expecting 401.
 
 The script prints PASS or FAIL for each step. `backend/tests/test_token_flow_script.py` runs the same script against a live local server in CI.
+
+### End-to-end workflow check
+
+`backend/scripts/check_live_workflow.py` checks the main workflows against any deployment with two ordinary Students and, optionally, one Admin. It uses only the Python standard library. Passwords are prompted, and neither passwords nor emails are printed.
+
+```bash
+cd backend
+python scripts/check_live_workflow.py --base-url https://<your-deployment> \
+  --student-a <first-student-email> --student-b <second-student-email> --admin <admin-email>
+```
+
+- **Student A:** creates, reads, lists, updates and deletes a personal task and a tutoring request.
+- **Student B:** must get 404 when reading, updating or deleting A's items, and A's data must stay unchanged.
+- **Role boundaries:** anonymous access to private data must get 401, and a Student must get 403 from the Admin API.
+- **Admin:** must load the overview and the account list.
+- **Server errors:** any HTTP 5xx is reported as a failure.
+- **Cleanup:** everything the script creates is labelled `[live-check]` and deleted at the end, even when a step fails, and every session it opened is signed out.
+
+`backend/tests/test_live_workflow_script.py` runs the same script against a live local server in CI.
 
 ### Beta API routes
 
