@@ -2375,6 +2375,7 @@ def test_rejected_former_user_removal_recovers_after_verification_email_failure(
             raise RuntimeError("Simulated verification email failure")
         return False
     monkeypatch.setattr(admin_router.former_users, "send_former_user_content_verification", fail_first_delivery)
+    monkeypatch.setattr(admin_router.deletions, "send_former_user_content_verification", fail_first_delivery)
 
     rejected = client.patch(
         f"/api/admin/former-user-content-removal-requests/{submitted.json()['id']}",
