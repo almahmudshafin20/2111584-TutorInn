@@ -671,6 +671,8 @@ python scripts/check_live_workflow.py --base-url https://<your-deployment> \
 
 `backend/tests/test_live_workflow_script.py` runs the same script against a live local server in CI.
 
+Test data left by the CSE309 assessment (learning groups named `E2E-AUDIT…`) is removed with `backend/scripts/remove_assessment_test_group.py`. It is a dry run by default and changes the database only with `--apply`. It touches no account and no other group, and `backend/tests/test_remove_assessment_test_group.py` checks that.
+
 ### Beta API routes
 
 | Method | Endpoint | Purpose |
