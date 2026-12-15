@@ -44,7 +44,7 @@ export default function FormerUserContentPage() {
     {error && <div className="alert error" role="alert">{error}</div>}
     {notice && <div className="alert success" role="status">{notice}</div>}
     <section className="panel dashboard-panel">
-      {loading ? <p className="muted">Verifying your one-time link…</p> : items.length === 0 && !notice ? <p className="muted">No retained content is available for this link.</p> : null}
+      {loading ? <p className="muted">Verifying your one-time link…</p> : items.length === 0 && !notice && !error ? <p className="muted">No retained content is available for this link.</p> : null}
       {items.map(item => <label className="profile-card" key={item.content_type + ":" + item.content_id}>
         <input type="checkbox" checked={selected.includes(item.content_type + ":" + item.content_id)}
           onChange={event => toggle(item, event.target.checked)} />

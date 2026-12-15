@@ -3,6 +3,7 @@ import type { FormEvent } from "react"
 import { AppLayout } from "../layouts/AppLayout"
 import { useAuth } from "../context/AuthContext"
 import { PasswordField } from "../components/PasswordField"
+import { safeNextPath } from "../routes/safeRedirect"
 
 const REMEMBERED_EMAIL_KEY = "tutorinn-remembered-email"
 function readRememberedEmail() {
@@ -31,7 +32,7 @@ export default function LoginPage() {
     try {
       await login(email, password)
       saveRememberedEmail(email, rememberEmail)
-      window.location.assign("/dashboard")
+      window.location.assign(safeNextPath(new URLSearchParams(window.location.search).get("next")))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not sign in.")
     } finally {

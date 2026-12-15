@@ -722,6 +722,11 @@ The two headers represent demo selection only and are not authentication.
 - `/tutors` — read-only public Tutor directory
 - `/tutors/{id}` — public Tutor details
 - `/students` and `/students/{id}` — redirect to Student registration; Student profile management requires an authenticated account
+- `/dashboard`, `/profile` and `/groups` — signed-in pages; `/groups` is for Students and Tutors
+- `/admin/*` — Admin pages (`/admin/password-resets` also allows Moderators)
+- Any other path — Not Found page, served with HTTP 404
+
+Protected pages are wrapped in the `RequireRole` route guard (`frontend/src/routes/RequireRole.tsx`). While the session is checked it shows only "Checking your account…". A signed-out visitor is sent to `/login?next=<page>` and returns there after signing in (only same-site paths are accepted). An account with the wrong role sees an Access denied page. The protected page is not mounted in either case, so no admin layout is rendered and no admin API call is made. The backend still enforces every permission on its own.
 
 
 ## Verification
@@ -730,7 +735,7 @@ GitHub Actions builds the TypeScript frontend and runs the backend test suite. C
 
 ## Vercel
 
-The existing `vercel.json` routes `/api/*` to the FastAPI backend and other paths to the Rspack-built frontend. Add `DATABASE_URL`, `JWT_SECRET`, and `PASSWORD_PEPPER` to backend environment variables before deploying. Verify actual deployment status and logs in Vercel; repository configuration alone does not prove a deployment is working.
+The existing `vercel.json` routes `/api/*` to the FastAPI backend and other paths to the Rspack-built frontend. The frontend service rewrites only the known app paths to `index.html`. Unknown paths fall through to `404.html` (the same app shell, built by Rspack) and are returned with HTTP 404, so the app shows its Not Found page with the correct status. When you add a page, add its path to `App.tsx` and to the frontend `rewrites` in `vercel.json`; `frontend/tests/route_guard.test.mjs` checks that both lists match. Add `DATABASE_URL`, `JWT_SECRET`, and `PASSWORD_PEPPER` to backend environment variables before deploying. Verify actual deployment status and logs in Vercel; repository configuration alone does not prove a deployment is working.
  
 
 ## Current layered repository structure (implemented)
@@ -742,6 +747,7 @@ frontend/src/
 ├── api/                 # Shared HTTP client and feature API modules
 ├── components/          # Reusable UI components
 ├── pages/               # Route-level pages (Home, About, Login, Register, dashboards, etc.)
+├── routes/              # RequireRole route guard and safe post-login redirect
 ├── layouts/             # Shared page layouts
 ├── context/             # Authentication and theme state
 ├── hooks/               # Reusable React hooks

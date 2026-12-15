@@ -10,7 +10,31 @@
       "root": "frontend",
       "rewrites": [
         {
-          "source": "/(.*)",
+          "source": "/:page(about|login|register|forgot-password|reset-password|verify-email|dashboard|profile|groups|posts|students|task-details|tutors|former-user-content|admin)",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/admin/:page(password-resets|first-admin-transfer|deletions|former-user-content|reports|subjects)",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/tutors/:id(\\d+)",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/:page(about|login|register|forgot-password|reset-password|verify-email|dashboard|profile|groups|posts|students|task-details|tutors|former-user-content|admin)/",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/admin/:page(password-resets|first-admin-transfer|deletions|former-user-content|reports|subjects)/",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/tutors/:id(\\d+)/",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/students/:rest*",
           "destination": "/index.html"
         }
       ],
