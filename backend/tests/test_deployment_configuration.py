@@ -34,3 +34,30 @@ def test_local_runs_keep_the_sqlite_fallback(monkeypatch):
     clear_database_variables(monkeypatch)
     monkeypatch.delenv("VERCEL", raising=False)
     assert database_url().startswith("sqlite:///")
+
+
+def test_deployed_instance_refuses_to_start_without_required_secrets(monkeypatch):
+    import pytest
+    from app.core.config import Settings, require_production_secrets
+
+    for name in ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING", "JWT_SECRET", "PASSWORD_PEPPER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    with pytest.raises(RuntimeError) as missing:
+        require_production_secrets(Settings())
+    assert "DATABASE_URL" in str(missing.value) and "JWT_SECRET" in str(missing.value) and "PASSWORD_PEPPER" in str(missing.value)
+
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://user:pass@db.example/tutorinn")
+    monkeypatch.setenv("JWT_SECRET", "short")
+    monkeypatch.setenv("PASSWORD_PEPPER", "p" * 32)
+    with pytest.raises(RuntimeError) as short:
+        require_production_secrets(Settings())
+    assert "JWT_SECRET" in str(short.value) and "PASSWORD_PEPPER" not in str(short.value)
+
+    monkeypatch.setenv("JWT_SECRET", "j" * 32)
+    require_production_secrets(Settings())
+
+    monkeypatch.delenv("VERCEL")
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("JWT_SECRET")
+    require_production_secrets(Settings())  # local development is not blocked

@@ -7,14 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .core.config import settings
+from .core.config import require_production_secrets, settings
 from .database import initialize_database
 from .routers import account, admin, auth, beta_requests, posts, profiles, students, system, tasks, groups, tutors, moderation, email_verification, password_resets, first_admin_transfer
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize the database when the API process starts."""
+    """Check required secrets, then initialize the database when the API process starts."""
+    require_production_secrets()
     initialize_database()
     yield
 

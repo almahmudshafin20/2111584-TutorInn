@@ -139,4 +139,28 @@ class Settings:
         return os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
 
 
+    def missing_production_secrets(self) -> list[str]:
+        """Names of required secrets that are missing or shorter than 32 characters.
+
+        There are no development fallbacks: an empty value stays empty and is reported here.
+        """
+        missing = []
+        if not self.database_url:
+            missing.append("DATABASE_URL")
+        for name, value in (("JWT_SECRET", self.jwt_secret), ("PASSWORD_PEPPER", self.password_pepper)):
+            if len((value or "").strip()) < 32:
+                missing.append(name)
+        return missing
+
+
+def require_production_secrets(current: Settings | None = None) -> None:
+    """Refuse to start a deployed instance (production or any Vercel deployment) without its secrets."""
+    current = current or settings
+    if not current.is_deployed:
+        return
+    missing = current.missing_production_secrets()
+    if missing:
+        raise RuntimeError("TutorInn cannot start: set " + ", ".join(missing) + " (at least 32 characters for secrets).")
+
+
 settings = Settings()
