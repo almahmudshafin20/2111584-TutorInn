@@ -1,8 +1,11 @@
-"""Admin account management: list, detail, roles, sessions and status."""
+"""Admin account management: list, detail, Admin role and sessions.
+
+Status changes (ban, unban, suspend) live in ``account_status.py``.
+"""
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +17,14 @@ from .common import _audit
 from ...services.admin_queries import account_payload, filter_created_range
 
 router = APIRouter(tags=["Admin"])
+
+
+def _role_reason_body():
+    return Body(
+        ...,
+        description="JSON object with `reason`: why the role is changing (5-500 characters, stored in the audit log).",
+        examples=[{"reason": "Promoted to help review tutor verifications"}],
+    )
 
 
 @router.get("/api/admin/users")
@@ -91,8 +102,18 @@ def admin_user_detail(account_id: int, request: Request, db: Session = Depends(g
     } for item in sessions]}
 
 
-@router.post("/api/admin/users/{account_id}/admin-role")
-def grant_admin_role(account_id: int, payload: dict, request: Request, db: Session = Depends(get_db),
+@router.post(
+    "/api/admin/users/{account_id}/admin-role",
+    summary="Change role: grant Admin",
+    description=(
+        "Promotes a Student or Tutor account to Admin. Only the designated First Admin may do this. "
+        "The previous role is stored so it can be restored, all of the account's sessions are revoked, "
+        "and the change is written to the audit log with the actor and reason. "
+        "Errors: 403 when the caller is not the First Admin, 404 for an unknown account, "
+        "409 when the account is already an Admin, 422 for a missing or short reason."
+    ),
+)
+def grant_admin_role(account_id: int, request: Request, payload: dict = _role_reason_body(), db: Session = Depends(get_db),
                      actor: UserAccount = Depends(require_admin_permission("manage_admin_roles"))) -> dict:
     reason = str(payload.get("reason", "")).strip()
     if len(reason) < 5 or len(reason) > 500:
@@ -115,8 +136,16 @@ def grant_admin_role(account_id: int, payload: dict, request: Request, db: Sessi
     return account_payload(target, db)
 
 
-@router.delete("/api/admin/users/{account_id}/admin-role")
-def revoke_admin_role(account_id: int, payload: dict, request: Request, db: Session = Depends(get_db),
+@router.delete(
+    "/api/admin/users/{account_id}/admin-role",
+    summary="Change role: revoke Admin",
+    description=(
+        "Restores an Admin account to the Student or Tutor role it had before it was promoted. "
+        "The First Admin, the last active Admin and your own account cannot be demoted. "
+        "All of the account's sessions are revoked and the change is written to the audit log."
+    ),
+)
+def revoke_admin_role(account_id: int, request: Request, payload: dict = _role_reason_body(), db: Session = Depends(get_db),
                       actor: UserAccount = Depends(require_admin_permission("manage_admin_roles"))) -> dict:
     reason = str(payload.get("reason", "")).strip()
     if len(reason) < 5 or len(reason) > 500:
@@ -169,78 +198,3 @@ def revoke_account_session(account_id: int, session_id: int, request: Request,
     _audit(db, request, actor, "account_session_revoked", str(account_id),
            f"session_id={session_id}; reason=Admin security investigation")
     return {"revoked": True, "session_id": session_id}
-
-
-@router.patch("/api/admin/users/{account_id}/status")
-def update_user_status(
-    account_id: int, payload: dict, request: Request, db: Session = Depends(get_db),
-    actor: UserAccount = Depends(require_admin_permission("manage_accounts")),
-) -> dict:
-    status_value = payload.get("status")
-    reason = str(payload.get("reason", "")).strip()
-    if status_value not in {"active", "banned", "suspended"}:
-        raise HTTPException(status_code=422, detail="Status must be active, banned or suspended.")
-    if len(reason) < 5 or len(reason) > 500:
-        raise HTTPException(status_code=422, detail="Provide a moderation reason between 5 and 500 characters.")
-    target = db.get(UserAccount, account_id)
-    if target is None:
-        raise HTTPException(status_code=404, detail="Account not found.")
-    if target.status == "deletion_pending":
-        raise HTTPException(status_code=409, detail="Review the pending account deletion request instead of changing this account status directly.")
-    if target.is_first_admin:
-        raise HTTPException(status_code=403, detail="The designated First Admin account is protected from suspension or moderation.")
-    if target.id == actor.id or target.role == "admin":
-        raise HTTPException(status_code=409, detail="Admin accounts and your own account cannot be moderated here.")
-    previous = target.status
-    target.status = status_value
-    target.updated_at = timestamp()
-    if status_value != "active":
-        sessions = db.scalars(select(RefreshSession).where(
-            RefreshSession.account_id == target.id, RefreshSession.revoked_at.is_(None)
-        )).all()
-        now = timestamp()
-        for session in sessions:
-            session.revoked_at = now
-    db.commit()
-    _audit(db, request, actor, "account_status_changed", f"{target.id}:{target.email}",
-           f"{previous} -> {status_value}; {reason}")
-    return account_payload(target, db)
-
-
-@router.post("/api/admin/users/bulk-status")
-def bulk_user_status(payload: dict, request: Request, db: Session = Depends(get_db),
-                     actor: UserAccount = Depends(require_admin_permission("manage_accounts"))) -> dict:
-    ids = payload.get("account_ids")
-    status_value = payload.get("status")
-    reason = str(payload.get("reason", "")).strip()
-    if not isinstance(ids, list) or not ids or len(ids) > 50 or any(type(i) is not int for i in ids) or len(ids) != len(set(ids)):
-        raise HTTPException(status_code=422, detail="Select between 1 and 50 unique account IDs.")
-    if status_value not in {"active", "banned", "suspended"} or len(reason) < 5 or len(reason) > 500:
-        raise HTTPException(status_code=422, detail="Choose a valid status and provide a moderation reason.")
-    results = []
-    for account_id in ids:
-        target = db.get(UserAccount, account_id)
-        if target is None:
-            results.append({"account_id": account_id, "success": False, "error": "Account not found."})
-            continue
-        if target.status == "deletion_pending":
-            results.append({"account_id": account_id, "success": False, "error": "Review the pending account deletion request instead."})
-            continue
-        if target.id == actor.id or target.role == "admin":
-            results.append({"account_id": account_id, "success": False, "error": "Admin accounts cannot be bulk moderated."})
-            continue
-        target.status = status_value
-        target.updated_at = timestamp()
-        if status_value != "active":
-            for session in db.scalars(select(RefreshSession).where(
-                RefreshSession.account_id == target.id, RefreshSession.revoked_at.is_(None)
-            )).all():
-                session.revoked_at = timestamp()
-        results.append({"account_id": account_id, "success": True})
-    db.commit()
-    for result in results:
-        if result["success"]:
-            _audit(db, request, actor, "bulk_account_status_changed", str(result["account_id"]),
-                   f"{status_value}; {reason}")
-    return {"results": results, "succeeded": sum(item["success"] for item in results),
-            "failed": sum(not item["success"] for item in results)}

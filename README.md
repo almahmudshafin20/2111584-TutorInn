@@ -694,6 +694,14 @@ Keep database credentials private. Configure a persistent PostgreSQL database fo
 | GET | `/api/admin/responses` | Admin list of Interested responses by review status |
 | POST | `/api/responses/{id}/approve` | Approve one Interested response |
 | POST | `/api/responses/{id}/reject` | Reject one Interested response |
+| GET | `/api/admin/overview` | Admin overview statistics and 7-day trends |
+| POST | `/api/admin/users/{id}/ban` | Ban a Student or Tutor; body `{"reason": "..."}` (5-500 characters); signs the account out and writes `admin_account_banned` to the audit log |
+| POST | `/api/admin/users/{id}/unban` | Restore a banned or suspended account to active; body `{"reason": "..."}`; writes `admin_account_unbanned` |
+| PATCH | `/api/admin/users/{id}/status` | General status change (`active`, `banned` or `suspended`) with a reason, used by the dashboard |
+| POST / DELETE | `/api/admin/users/{id}/admin-role` | Grant or revoke Admin (First Admin only for grant); body `{"reason": "..."}` |
+| PUT | `/api/groups/{group_id}/members/{student_account_id}/permissions` | Group owner sets a member's `can_create_tasks`, `can_edit_tasks` and `can_assign_tasks` |
+
+Every route has a summary, field descriptions and request examples in the interactive docs at `/api/docs`.
 
 Profile CRUD does not depend on the currently selected profile, so profiles can be edited or deleted directly from their directory pages. Creating posts, changing responses, and managing an authored post requires the selected profile headers:
 

@@ -512,10 +512,12 @@ class GroupMemberCreate(BaseModel):
 
 
 class GroupMemberPermissions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    can_create_tasks: bool = False
-    can_edit_tasks: bool = False
-    can_assign_tasks: bool = False
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [
+        {"can_create_tasks": True, "can_edit_tasks": False, "can_assign_tasks": False},
+    ]})
+    can_create_tasks: bool = Field(default=False, description="The member may create new group tasks.")
+    can_edit_tasks: bool = Field(default=False, description="The member may edit existing group tasks.")
+    can_assign_tasks: bool = Field(default=False, description="The member may assign group tasks to other members.")
 
 
 class GroupTaskCreate(BaseModel):
@@ -623,20 +625,41 @@ class LearningGroupRead(BaseModel):
 
 class DeletionContentSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    content_type: str = Field(pattern="^(learning_post|personal_task|learning_group|group_task|group_assignment)$")
-    content_id: int = Field(gt=0)
+    content_type: str = Field(
+        pattern="^(learning_post|personal_task|learning_group|group_task|group_assignment)$",
+        description="One of learning_post, personal_task, learning_group, group_task or group_assignment.",
+        examples=["learning_post"],
+    )
+    content_id: int = Field(gt=0, description="ID of a content item you own (from GET /api/me/deletion-content).", examples=[7])
 
 
 class AccountDeletionRequestInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    current_password: str = Field(min_length=1, max_length=128)
-    reason: str = Field(default="", max_length=500)
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [
+        {"current_password": "<your current password>", "reason": "I no longer use TutorInn",
+         "content_action": "retain_all", "visibility": "hidden"},
+        {"current_password": "<your current password>", "content_action": "delete_selected",
+         "selected_content": [{"content_type": "learning_post", "content_id": 7}]},
+    ]})
+    current_password: str = Field(min_length=1, max_length=128,
+                                  description="Required. Your current password, to confirm the request.")
+    reason: str = Field(default="", max_length=500, description="Optional note for the Admin reviewer.")
     # Legacy field remains optional for existing clients during the migration window.
-    deletion_option: str | None = Field(default=None, pattern="^(anonymize|complete)$")
-    content_action: str | None = Field(default=None, pattern="^(account_only|delete_selected|delete_all|retain_all)$")
-    selected_content: list[DeletionContentSelection] = Field(default_factory=list, max_length=200)
-    visibility: str = Field(default="visible", pattern="^(visible|hidden)$")
-    anonymize_content: bool = True
+    deletion_option: str | None = Field(default=None, pattern="^(anonymize|complete)$",
+                                        description="Optional legacy field: anonymize or complete. Prefer content_action.")
+    content_action: str | None = Field(
+        default=None, pattern="^(account_only|delete_selected|delete_all|retain_all)$",
+        description=(
+            "Optional. What to do with your content: account_only, delete_selected, delete_all or retain_all. "
+            "Defaults to delete_all (or retain_all when deletion_option is anonymize)."
+        ),
+    )
+    selected_content: list[DeletionContentSelection] = Field(
+        default_factory=list, max_length=200,
+        description="Required only with content_action delete_selected; must be empty otherwise.",
+    )
+    visibility: str = Field(default="visible", pattern="^(visible|hidden)$",
+                            description="Optional. Whether retained content stays visible or hidden. Default visible.")
+    anonymize_content: bool = Field(default=True, description="Optional. Show retained content without your name. Default true.")
 
 
 class AccountDeletionReviewInput(BaseModel):
@@ -653,9 +676,16 @@ class AccountDeletionReviewInput(BaseModel):
 
 
 class FormerUserContentRemovalInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    token: str = Field(min_length=32, max_length=256)
-    selected_content: list[DeletionContentSelection] = Field(min_length=1, max_length=200)
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [
+        {"token": "<token from the former-user email link>",
+         "selected_content": [{"content_type": "learning_post", "content_id": 7}]},
+    ]})
+    token: str = Field(min_length=32, max_length=256,
+                       description="Required. The one-time token from the link emailed to the former user.")
+    selected_content: list[DeletionContentSelection] = Field(
+        min_length=1, max_length=200,
+        description="Required. 1-200 items returned by POST /api/former-user/retained-content.",
+    )
 
 
 class FormerUserContentRemovalReviewInput(BaseModel):
@@ -665,8 +695,19 @@ class FormerUserContentRemovalReviewInput(BaseModel):
 
 
 class FormerUserContentLookupInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    token: str = Field(min_length=32, max_length=256)
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [
+        {"token": "<token from the former-user email link>"},
+    ]})
+    token: str = Field(min_length=32, max_length=256,
+                       description="Required. The one-time token (32-256 characters) from the link emailed to the former user.")
+
+
+class AdminModerationReasonInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [
+        {"reason": "Repeated spam in learning posts"},
+    ]})
+    reason: str = Field(min_length=5, max_length=500,
+                        description="Required. Why the action is taken (5-500 characters); stored in the audit log.")
 
 
 class PasswordResetRequestInput(BaseModel):

@@ -216,7 +216,17 @@ def remove_member(group_id:int,student_account_id:int,request:Request,account:Us
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.put("/{group_id}/members/{student_account_id}/permissions",response_model=LearningGroupRead)
+@router.put(
+    "/{group_id}/members/{student_account_id}/permissions",
+    response_model=LearningGroupRead,
+    summary="Set a group member's permissions",
+    description=(
+        "Only the Tutor who owns the group can call this. Sets what one Student member may do in the group: "
+        "create tasks, edit tasks and assign tasks. Send all three flags; a missing flag is set to false. "
+        "Members start with every permission false. Returns the updated group. "
+        "Errors: 403 when the caller does not own the group, 404 for an unknown group or member."
+    ),
+)
 def set_member_permissions(group_id:int,student_account_id:int,payload:GroupMemberPermissions,request:Request,account:UserAccount=Depends(require_roles("tutor")),db:Session=Depends(get_db)):
     group=_group(group_id,db);_owner(group,account)
     member=db.scalar(select(LearningGroupMember).where(

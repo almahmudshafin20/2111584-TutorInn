@@ -162,3 +162,83 @@ def test_admin_activity_and_security_views_filter_by_event_type_account_and_sear
     by_search = client.get(f"/api/admin/security?hours=24&min_events=1&q={email}", headers=admin_headers)
     assert by_search.status_code == 200, by_search.text
     assert by_search.json()["events"], "security search by email returned nothing"
+
+
+def test_admin_ban_and_unban_endpoints_require_reason_revoke_sessions_and_are_audited():
+    admin_headers, admin_id = _first_admin_headers()
+    email, student_id = _student()
+    student_login = client.post("/api/auth/login", json={"email": email, "password": PASSWORD}, headers={"User-Agent": UA})
+    assert student_login.status_code == 200, student_login.text
+
+    assert client.post(f"/api/admin/users/{student_id}/ban", headers=admin_headers, json={}).status_code == 422
+    assert client.post(f"/api/admin/users/{student_id}/ban", headers=admin_headers,
+                       json={"reason": "     "}).status_code == 422
+    assert client.post(f"/api/admin/users/{student_id}/unban", headers=admin_headers,
+                       json={"reason": "Not banned yet, so this must fail."}).status_code == 409
+
+    banned = client.post(f"/api/admin/users/{student_id}/ban", headers=admin_headers,
+                         json={"reason": "Ban endpoint coverage check."})
+    assert banned.status_code == 200, banned.text
+    assert banned.json()["status"] == "banned"
+    with SessionLocal() as db:
+        from app.models import RefreshSession
+        sessions = db.query(RefreshSession).filter_by(account_id=student_id).all()
+        assert sessions and all(item.revoked_at for item in sessions)
+    assert client.post("/api/auth/login", json={"email": email, "password": PASSWORD}).status_code == 403
+    assert client.post(f"/api/admin/users/{student_id}/ban", headers=admin_headers,
+                       json={"reason": "Second ban must be refused."}).status_code == 409
+    ban_rows = _events_for("admin_account_banned", account_id=admin_id)
+    assert ban_rows and f"target={student_id}:" in ban_rows[0].details
+    assert "active -> banned; Ban endpoint coverage check." in ban_rows[0].details
+    _assert_context(ban_rows[0])
+
+    unbanned = client.post(f"/api/admin/users/{student_id}/unban", headers=admin_headers,
+                           json={"reason": "Appeal accepted after review."})
+    assert unbanned.status_code == 200, unbanned.text
+    assert unbanned.json()["status"] == "active"
+    assert client.post("/api/auth/login", json={"email": email, "password": PASSWORD}).status_code == 200
+    unban_rows = _events_for("admin_account_unbanned", account_id=admin_id)
+    assert unban_rows and "banned -> active; Appeal accepted after review." in unban_rows[0].details
+    _assert_context(unban_rows[0])
+
+
+def test_ban_and_unban_are_refused_for_admins_and_non_admin_callers():
+    admin_headers, admin_id = _first_admin_headers()
+    assert client.post(f"/api/admin/users/{admin_id}/ban", headers=admin_headers,
+                       json={"reason": "Admins cannot ban themselves."}).status_code in {403, 409}
+    email, student_id = _student()
+    _, other_id = _student()
+    login = client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    student_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert client.post(f"/api/admin/users/{other_id}/ban", headers=student_headers,
+                       json={"reason": "Students cannot ban anyone."}).status_code == 403
+    assert client.post("/api/admin/users/99999999/ban", headers=admin_headers,
+                       json={"reason": "Unknown account check."}).status_code == 404
+
+
+def test_openapi_documents_admin_moderation_group_permissions_and_former_user_routes():
+    schema = client.get("/api/openapi.json").json()
+    paths = schema["paths"]
+    expected = {
+        ("/api/admin/overview", "get"): "Admin overview statistics",
+        ("/api/admin/users/{account_id}/ban", "post"): "Ban an account",
+        ("/api/admin/users/{account_id}/unban", "post"): "Unban an account",
+        ("/api/admin/users/{account_id}/admin-role", "post"): "Change role: grant Admin",
+        ("/api/admin/users/{account_id}/admin-role", "delete"): "Change role: revoke Admin",
+        ("/api/groups/{group_id}/members/{student_account_id}/permissions", "put"): "Set a group member's permissions",
+        ("/api/me/deletion-request", "post"): "Request deletion of my account",
+        ("/api/former-user/retained-content", "post"): "List a former user's retained content",
+        ("/api/former-user/content-removal-requests", "post"): "Ask an Admin to remove retained content",
+    }
+    for (path, method), summary in expected.items():
+        operation = paths[path][method]
+        assert operation["summary"] == summary
+        assert len(operation.get("description", "")) > 40
+    components = schema["components"]["schemas"]
+    for name in ("AccountDeletionRequestInput", "FormerUserContentLookupInput", "FormerUserContentRemovalInput",
+                 "GroupMemberPermissions", "AdminModerationReasonInput"):
+        assert components[name].get("examples"), f"{name} has no request example"
+        for field, field_schema in components[name]["properties"].items():
+            assert field_schema.get("description"), f"{name}.{field} has no description"
+    deletion_required = set(components["AccountDeletionRequestInput"].get("required", []))
+    assert deletion_required == {"current_password"}

@@ -13,7 +13,15 @@ from ...models import LearningGroup, LearningPost, Student, Tutor, TutorVerifica
 router = APIRouter(tags=["Admin"])
 
 
-@router.get("/api/admin/overview")
+@router.get(
+    "/api/admin/overview",
+    summary="Admin overview statistics",
+    description=(
+        "Dashboard numbers for Admins: totals of students, tutors, learning posts and groups, tutor "
+        "verifications waiting for review, open and accepted student requests, account status counts, and 7-day `trends` that compare the last "
+        "7 days with the 7 days before. Needs the `view_dashboard` Admin permission."
+    ),
+)
 def admin_overview(db: Session = Depends(get_db), _: UserAccount = Depends(require_admin_permission("view_dashboard"))) -> dict:
     count = lambda model: int(db.scalar(select(func.count()).select_from(model)) or 0)
     now = datetime.now(timezone.utc)
