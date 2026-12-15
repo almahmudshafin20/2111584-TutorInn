@@ -580,6 +580,49 @@ The script is idempotent and refuses to run against the production database unle
 
 **Status (19 Nov 2026):** The seed was run once against the shared database used by the live site. It created 2 Admin, 1 Tutor and 2 Student accounts, plus Demo Shared Group with 2 members. A demo Student login was checked on the live site. The accounts stay active until the maintainer disables them after grading.
 
+### Token refresh and logout
+
+Signing in returns a 15-minute `access_token` and a `csrf_token`, and sets two cookies:
+
+| Cookie | Readable by JavaScript | Path | Lifetime |
+|---|---|---|---|
+| `tutorinn_refresh` | No (HttpOnly) | `/api/auth` | 7 days |
+| `tutorinn_csrf` | Yes | `/` | 7 days |
+
+**Refresh:** `POST /api/auth/refresh` with no body, sending both cookies and the header `X-CSRF-Token: <value of the tutorinn_csrf cookie>`. Without that header the server answers **403**; this is CSRF protection, not a broken endpoint.
+
+- Every successful refresh rotates the session. You get a new refresh cookie, a new CSRF cookie and `csrf_token`, and a new `access_token`.
+- The previous refresh token and the access tokens issued with it stop working.
+- If an already rotated refresh token is sent again, it is treated as stolen. The whole session family is revoked, the call returns **401**, and the user must sign in again.
+
+**Logout:** `POST /api/auth/logout`. It revokes the session on the server, so its refresh token and every access token issued for it are refused immediately: the server checks the session on every request. It can be called in either of these ways:
+
+- **Browser:** send the cookies with `X-CSRF-Token`, as for refresh.
+- **API client:** send `Authorization: Bearer <access_token>`. No CSRF header is needed, because another website cannot add that header. The same account's cookie session is revoked too.
+
+A refresh cookie sent with neither a matching CSRF header nor a Bearer token of the same account gets **403**, and nothing is revoked.
+
+**Check the whole flow from outside the app** with the standard-library script. It needs a Student or Tutor account and prompts for the password:
+
+```bash
+cd backend
+python scripts/check_token_flow.py --base-url https://<your-deployment> --email <student-email>
+```
+
+It runs these steps in order:
+
+1. Sign in.
+2. Call `/me`.
+3. Refresh with the CSRF header.
+4. Refresh without the header, expecting 403.
+5. Use the old access token, expecting 401.
+6. Reuse the old refresh token, expecting 401 and the session family revoked.
+7. Sign in again and log out.
+8. Use the access token after logout, expecting 401.
+9. Use the refresh token after logout, expecting 401.
+
+The script prints PASS or FAIL for each step. `backend/tests/test_token_flow_script.py` runs the same script against a live local server in CI.
+
 ### Beta API routes
 
 | Method | Endpoint | Purpose |
@@ -587,8 +630,8 @@ The script is idempotent and refuses to run against the production database unle
 | POST | `/api/auth/register/student` | Register Student and create linked profile |
 | POST | `/api/auth/register/tutor` | Register Tutor and create linked profile |
 | POST | `/api/auth/login` | Shared role-aware login |
-| POST | `/api/auth/refresh` | CSRF-protected refresh rotation |
-| POST | `/api/auth/logout` | Revoke current refresh session |
+| POST | `/api/auth/refresh` | CSRF-protected refresh rotation (see [Token refresh and logout](#token-refresh-and-logout)) |
+| POST | `/api/auth/logout` | Revoke the current session (CSRF header with cookies, or a Bearer token) |
 | GET | `/api/auth/me` | Read authenticated account |
 | GET / DELETE | `/api/auth/sessions`, `/api/auth/sessions/{id}` | List/revoke own sessions |
 | DELETE | `/api/auth/admin/sessions/{id}` | Admin revokes a user's session |
