@@ -113,6 +113,4 @@ test("vercel.json rewrites exactly the app's known paths so other paths return H
   for (const path of ["/no-such-page", "/admin/unknown", "/tutors/abc", "/dashboard/extra"]) {
     assert.ok(!patterns.some(pattern => pattern.test(path)), `${path} should not be rewritten`)
   }
-  const rspackConfig = await readFile(new URL("../rspack.config.mjs", import.meta.url), "utf8")
-  assert.match(rspackConfig, /filename: "404\.html"/)
 })

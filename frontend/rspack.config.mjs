@@ -14,12 +14,6 @@ export default (_env, argv) => {
     new rspack.HtmlRspackPlugin({
       template: resolve(rootDir, "index.html"),
     }),
-    // Same app shell saved as 404.html. Vercel serves it with HTTP 404 for paths that
-    // vercel.json does not rewrite, and the app then shows its Not Found page.
-    new rspack.HtmlRspackPlugin({
-      template: resolve(rootDir, "index.html"),
-      filename: "404.html",
-    }),
   ];
 
   if (existsSync(publicDir)) {
