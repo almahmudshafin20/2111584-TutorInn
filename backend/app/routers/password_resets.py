@@ -5,10 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..auth import (
-    enforce_auth_rate_limit, hash_password, record_security_event,
-    require_roles, timestamp, token_hash, utc_now, verify_password,
-)
+from ..core.audit import enforce_auth_rate_limit, record_security_event
+from ..core.rbac import require_roles
+from ..core.security import hash_password, timestamp, token_hash, utc_now, verify_password
 from ..database import get_db
 from ..models import PasswordResetRequest, PasswordResetToken, RefreshSession, UserAccount
 from ..notifications import send_password_reset_link

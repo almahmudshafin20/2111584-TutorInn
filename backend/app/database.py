@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from typing import Generator
@@ -7,18 +6,15 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from .core.config import settings
+
 _UNSUPPORTED_QUERY_KEYS = {"supa", "pgbouncer"}
 
 
 def database_url() -> str:
-    url = (
-        os.getenv("DATABASE_URL")
-        or os.getenv("POSTGRES_URL")
-        or os.getenv("POSTGRES_PRISMA_URL")
-        or os.getenv("POSTGRES_URL_NON_POOLING")
-    )
+    url = settings.database_url
     if not url:
-        if os.getenv("VERCEL"):
+        if settings.vercel:
             # SQLite files inside a Vercel function are ephemeral, so deployed data would be lost.
             raise RuntimeError("Set DATABASE_URL (or a POSTGRES_*_URL) on Vercel; SQLite is not persistent there.")
         return f"sqlite:///{Path(__file__).resolve().parent.parent / 'tutorinn.db'}"

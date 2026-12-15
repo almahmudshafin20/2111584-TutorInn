@@ -2,7 +2,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from ..auth import record_activity_event, require_roles
+from ..core.audit import record_activity_event
+from ..core.rbac import require_roles
 from ..database import get_db
 from ..models import (
     GroupLearningTask, GroupTaskAssignment, LearningGroup, LearningGroupMember,

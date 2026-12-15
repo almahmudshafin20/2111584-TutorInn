@@ -1,6 +1,5 @@
 import hmac
 import json
-import os
 import secrets
 import uuid
 from datetime import timedelta
@@ -10,11 +9,10 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import (
-    create_access_token, decode_access_token, enforce_auth_rate_limit, failed_login_count, get_current_account, hash_password, password_hash_needs_upgrade,
-    record_security_event, refresh_token_days, require_roles, timestamp, token_hash,
-    utc_now, validate_jwt_settings, verify_password,
-)
+from ..core.config import settings
+from ..core.audit import enforce_auth_rate_limit, failed_login_count, record_security_event
+from ..core.rbac import get_current_account, require_roles
+from ..core.security import create_access_token, decode_access_token, hash_password, password_hash_needs_upgrade, refresh_token_days, timestamp, token_hash, utc_now, validate_jwt_settings, verify_password
 from ..database import get_db
 from ..models import RefreshSession, Student, Tutor, UserAccount
 from ..schemas import (
@@ -31,12 +29,12 @@ CSRF_COOKIE_PATH = "/"
 
 
 def _cookie_settings() -> tuple[bool, str]:
-    secure_setting = os.getenv("COOKIE_SECURE")
-    is_deployed = os.getenv("ENVIRONMENT", "").lower() == "production" or os.getenv("VERCEL") == "1"
+    secure_setting = settings.cookie_secure
+    is_deployed = settings.is_deployed
     secure = secure_setting.strip().lower() in {"1", "true", "yes", "on"} if secure_setting is not None else is_deployed
     if is_deployed and not secure:
         raise HTTPException(status_code=503, detail="Secure authentication cookies cannot be disabled in a production deployment.")
-    same_site = os.getenv("COOKIE_SAMESITE", "lax").lower()
+    same_site = settings.cookie_samesite.lower()
     if same_site not in {"lax", "strict", "none"}:
         raise HTTPException(status_code=503, detail="COOKIE_SAMESITE must be lax, strict, or none.")
     if same_site == "none" and not secure:
@@ -228,8 +226,8 @@ def login(
     validate_jwt_settings()
     enforce_auth_rate_limit(db, request, "login", limit_env="LOGIN_IP_MAX_ATTEMPTS", window_env="LOGIN_IP_WINDOW_SECONDS", default_limit=30, default_window_seconds=900, attempted_email=payload.email)
     try:
-        max_attempts = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
-        lockout_minutes = int(os.getenv("LOGIN_LOCKOUT_MINUTES", "15"))
+        max_attempts = int(settings.login_max_attempts)
+        lockout_minutes = int(settings.login_lockout_minutes)
     except ValueError as exc:
         raise HTTPException(status_code=503, detail="Login lockout settings must be integers.") from exc
     if not 1 <= max_attempts <= 20 or not 1 <= lockout_minutes <= 1440:

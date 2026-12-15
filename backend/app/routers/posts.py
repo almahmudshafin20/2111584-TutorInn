@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from .. import crud
 from ..database import get_db
-from ..auth import record_activity_event
+from ..core.audit import record_activity_event
 from ..dependencies import require_demo_profile
 from ..models import InterestResponse, LearningPost, Student, Tutor
 from ..schemas import LearningPostInput, LearningPostRead, ResponseInput, ResponseRead

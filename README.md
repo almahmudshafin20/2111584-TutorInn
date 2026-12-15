@@ -72,15 +72,17 @@ The implemented backend organization under `backend/` is:
 | Area | Responsibility |
 |---|---|
 | `main.py` | FastAPI application setup and router registration. |
-| `routers/` | Domain endpoint paths, methods, dependencies, status codes, and response models. The Admin, Groups and Personal Tasks routers currently retain substantial query/business logic in route handlers and are a known incremental refactoring gap. |
-| `dependencies.py` / `auth.py` | Request context, authentication, and reusable authorization dependencies/helpers. |
+| `routers/` | Domain endpoint paths, methods, dependencies, status codes, and response models. The Admin API is the `routers/admin/` package, split by responsibility (accounts, tutors, requests, activity, learning, exports, interests, deletions, former users). |
+| `core/` | `config.py` (the one place that reads environment variables), `security.py` (Argon2id + pepper hashing, JWT), `audit.py` (security/activity events and rate limits) and `rbac.py` (current-account dependency, role checks and the Admin permission matrix). |
+| `services/` | Business rules and queries shared by routers, such as account-deletion content removal and Admin list helpers. |
+| `dependencies.py` / `auth.py` | Request dependencies and demo guards; `auth.py` only re-exports the `core` modules for older imports. |
 | `schemas.py` | Pydantic input validation, normalization, and public response contracts. |
 | `models.py` | SQLAlchemy persistence models and model-level helpers. |
 | `crud.py` | Existing MVP business workflows and database reads/writes; extract focused api/repositories when a real feature justifies the boundary. |
 | `database.py` | Database engine/session configuration and current initialization/compatibility behavior. |
 | `tests/` | API, business-rule, ownership, security, and regression tests. |
 
-Keep route handlers focused on HTTP concerns and delegate business/data work. Do not create empty service or repository layers solely to match a target folder tree. The larger target Beta structure documented below is an intended direction, not a claim that every target module already exists.
+Keep route handlers focused on HTTP concerns and delegate business/data work to `services/` or `crud.py`. Read configuration through `core.config.settings`, not `os.getenv`. Keep files under about 300 lines. Do not create empty service or repository layers solely to match a target folder tree. The larger target Beta structure documented below is an intended direction, not a claim that every target module already exists.
 
 #### Validation, authorization, and trust boundaries
 
@@ -132,9 +134,12 @@ The following organization is implemented in this branch while retaining the exi
 ```text
 backend/
 ├── app/                     # FastAPI application package
+│   ├── core/                # config.py, security.py, audit.py, rbac.py
+│   ├── services/            # Business rules and queries shared by routers
 │   ├── routers/             # Domain-specific HTTP endpoints
+│   │   └── admin/           # Admin API split by responsibility
 │   ├── main.py              # FastAPI app setup and router registration
-│   ├── auth.py              # JWT, password and session helpers
+│   ├── auth.py              # Compatibility re-exports of app.core
 │   ├── dependencies.py      # Request dependencies and demo guards
 │   ├── database.py          # SQLAlchemy engine, Base and session dependency
 │   ├── models.py            # SQLAlchemy persistence models
@@ -203,7 +208,8 @@ HTTP request
 ```
 
 - `main.py` creates the FastAPI application and registers the focused routers.
-- `routers/` defines endpoint paths, HTTP methods, dependencies, status codes and response models. Existing MVP route workflows use `crud.py`; newer Admin, Groups and Personal Tasks routers still contain substantial query/business logic in handlers and should be refactored incrementally with tests.
+- `routers/` defines endpoint paths, HTTP methods, dependencies, status codes and response models. Existing MVP route workflows use `crud.py`; Admin business rules that are shared or long (account-deletion content removal, list helpers, CSV cells) live in `services/`. The Groups and Personal Tasks routers still keep their short queries in the handlers.
+- `core/` holds configuration (`config.py`), password hashing and JWT (`security.py`), security/activity events (`audit.py`) and role checks (`rbac.py`).
 - `schemas.py` validates and normalizes incoming payloads and defines public response shapes. Public Student/Tutor response schemas intentionally omit contact details.
 - `crud.py` currently owns the MVP business rules and SQLAlchemy reads/writes, including profile CRUD, post ownership, responses and Admin match review. This is an intentional existing boundary permitted by `AGENTS.md`; separate service/repository modules should be introduced when the next feature scope justifies the split, not as empty layers.
 - `models.py` defines persisted SQLAlchemy entities and subject normalization helpers.
@@ -247,7 +253,7 @@ All existing endpoint paths and methods are retained by this refactor. Swagger/O
 
 ### Earlier target Beta repository structure (roadmap reference)
 
-The following is a historical architectural proposal, not the current folder tree. The verified implementation is documented in **Implemented structure on this refactor branch** and **Current refactor status and contributor quick reference** below. Do not create these proposed nested `core/`, `database/`, `models/`, `schemas/`, `api/`, or `repositories/` packages unless a separately approved refactor establishes that need.
+The following is a historical architectural proposal, not the current folder tree. The verified implementation is documented in **Implemented structure on this refactor branch** and **Current refactor status and contributor quick reference** below. `core/` and `services/` were adopted through Issue #46. Do not create the other proposed nested `database/`, `models/`, `schemas/`, `api/`, or `repositories/` packages unless a separately approved refactor establishes that need.
 
 ```text
 TutorInn/
@@ -332,7 +338,7 @@ This is an illustrative decomposition. Components should be split when doing so 
 - `backend/app/main.py` creates the FastAPI application, registers routers, and configures lifespan startup; it is not a place for endpoint or business logic.
 - `backend/app/models.py` contains SQLAlchemy models; `backend/app/schemas.py` contains Pydantic API contracts.
 - `backend/app/database.py` owns SQLAlchemy engine/session/Base setup and the current MVP compatibility initializer.
-- `backend/app/auth.py` and `backend/app/dependencies.py` contain authentication helpers and request dependencies; `backend/app/crud.py` retains existing business/data workflows.
+- `backend/app/core/` contains settings, password hashing, JWT, audit events and role checks; `backend/app/auth.py` re-exports them for older imports. `backend/app/dependencies.py` contains request dependencies; `backend/app/services/` and `backend/app/crud.py` contain business/data workflows.
 - `backend/tests/` covers routes, business rules, authorization, ownership, startup behavior, and Alembic configuration.
 - Alembic files are kept separately in `backend/alembic/`; they are not application modules. See `backend/alembic/README.md` for safe migration procedures.
 
@@ -737,9 +743,11 @@ frontend/src/
 
 backend/
 ├── app/                 # FastAPI application package
-│   ├── routers/         # Domain-specific HTTP endpoints
+│   ├── core/            # Settings, hashing/JWT, audit events, role checks
+│   ├── services/        # Business rules and queries shared by routers
+│   ├── routers/         # Domain-specific HTTP endpoints (admin/ is a package)
 │   ├── main.py          # FastAPI app creation and router registration
-│   ├── auth.py          # JWT/password/session authentication helpers
+│   ├── auth.py          # Compatibility re-exports of app.core
 │   ├── dependencies.py  # Request dependencies and legacy/demo guards
 │   ├── database.py      # SQLAlchemy engine, Base and session dependency
 │   ├── models.py        # SQLAlchemy persistence models
@@ -766,7 +774,8 @@ supabase/migrations/     # Existing Supabase SQL migration history
 - `app/routers/` owns HTTP paths, methods, dependencies, status codes and response models.
 - `app/models.py` and `app/schemas.py` remain separate: SQLAlchemy persistence versus Pydantic API contracts.
 - `app/crud.py` retains current MVP database/business workflows. Extract a focused service/repository only when a real domain boundary justifies it.
-- `app/database.py` owns SQLAlchemy engine/session/Base setup. `app/auth.py` and `app/dependencies.py` own reusable authentication and request dependencies.
+- `app/database.py` owns SQLAlchemy engine/session/Base setup. `app/core/` owns settings, hashing, JWT, audit events and role checks; `app/dependencies.py` owns request dependencies.
+- `app/services/` holds business rules shared by routers. Read environment variables only through `app.core.config.settings`.
 
 ### Migration ownership and Alembic
 

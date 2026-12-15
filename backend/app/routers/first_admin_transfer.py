@@ -11,9 +11,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import (
-    enforce_auth_rate_limit, record_security_event, require_roles, timestamp, utc_now, verify_password,
-)
+from ..core.audit import enforce_auth_rate_limit, record_security_event
+from ..core.rbac import require_roles
+from ..core.security import timestamp, utc_now, verify_password
 from ..database import get_db
 from ..models import FirstAdminTransfer, RefreshSession, UserAccount
 

@@ -1,17 +1,16 @@
-import os
-
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
+from .core.config import settings
 from .database import get_db
 from .models import Student, Tutor
 
 
 def demo_mode_enabled() -> bool:
-    configured = os.getenv("ENABLE_DEMO_MODE")
+    configured = settings.enable_demo_mode
     if configured is not None:
         return configured.strip().lower() in {"1", "true", "yes", "on"}
-    is_deployed = os.getenv("ENVIRONMENT", "").lower() == "production" or os.getenv("VERCEL") == "1"
+    is_deployed = settings.is_deployed
     return not is_deployed
 
 

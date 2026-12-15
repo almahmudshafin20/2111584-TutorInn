@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..auth import enforce_auth_rate_limit, record_security_event, timestamp, token_hash, utc_now
+from ..core.audit import enforce_auth_rate_limit, record_security_event
+from ..core.security import timestamp, token_hash, utc_now
 from ..database import get_db
 from ..models import EmailVerificationToken, UserAccount
 from ..notifications import send_email_verification_link

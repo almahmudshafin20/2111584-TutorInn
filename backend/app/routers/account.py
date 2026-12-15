@@ -7,7 +7,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_account, hash_password, record_activity_event, record_security_event, require_roles, timestamp, verify_password
+from ..core.audit import record_activity_event, record_security_event
+from ..core.rbac import get_current_account, require_roles
+from ..core.security import hash_password, timestamp, verify_password
 from ..database import get_db
 from ..models import (AccountDeletionRequest, ContentReport, GroupLearningTask, GroupTaskAssignment, InterestResponse, LearningGroup, LearningGroupMember, LearningPost, PersonalLearningTask, RefreshSession, SecurityEvent, Student, Tutor, TutorVerification, UserAccount, FormerUserContentToken, FormerUserContentRemovalRequest, RetainedContent)
 from ..schemas import (

@@ -1,8 +1,9 @@
 """Shared SMTP email delivery for account, verification and recovery notifications."""
-import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+
+from .core.config import settings
 
 
 def send_account_deletion_outcome(
@@ -17,14 +18,14 @@ def send_account_deletion_outcome(
     retained_counts: dict[str, int] | None = None,
     admin_reason: str = "",
 ) -> bool:
-    host = os.getenv("SMTP_HOST", "").strip()
-    sender = os.getenv("SMTP_FROM", "").strip()
+    host = settings.smtp_host
+    sender = settings.smtp_from
     if not host or not sender:
         return False
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USERNAME", "")
-    password = os.getenv("SMTP_PASSWORD", "")
-    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
+    port = int(settings.smtp_port)
+    username = settings.smtp_username
+    password = settings.smtp_password
+    use_tls = settings.smtp_use_tls
 
     if content_action is None:
         method_label = "anonymized" if method == "anonymize" else "permanently deleted"
@@ -78,15 +79,15 @@ def send_account_deletion_outcome(
 
 def send_former_user_content_verification(to_email: str, request_id: int, raw_token: str) -> bool:
     """Email a one-time link; the raw token is never stored in the database."""
-    host = os.getenv("SMTP_HOST", "").strip()
-    sender = os.getenv("SMTP_FROM", "").strip()
+    host = settings.smtp_host
+    sender = settings.smtp_from
     if not host or not sender:
         return False
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USERNAME", "")
-    password = os.getenv("SMTP_PASSWORD", "")
-    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
-    base_url = (os.getenv("PUBLIC_APP_URL") or os.getenv("FRONTEND_ORIGIN") or "").strip().rstrip("/")
+    port = int(settings.smtp_port)
+    username = settings.smtp_username
+    password = settings.smtp_password
+    use_tls = settings.smtp_use_tls
+    base_url = settings.public_app_url
     if not base_url.startswith("https://"):
         return False
     link = f"{base_url}/former-user-content#token={raw_token}"
@@ -119,14 +120,14 @@ def send_former_user_content_removal_outcome(
     review_note: str = "",
 ) -> bool:
     """Notify a former user after Admin reviews a retained-content removal request."""
-    host = os.getenv("SMTP_HOST", "").strip()
-    sender = os.getenv("SMTP_FROM", "").strip()
+    host = settings.smtp_host
+    sender = settings.smtp_from
     if not host or not sender:
         return False
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USERNAME", "")
-    password = os.getenv("SMTP_PASSWORD", "")
-    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
+    port = int(settings.smtp_port)
+    username = settings.smtp_username
+    password = settings.smtp_password
+    use_tls = settings.smtp_use_tls
     approved = status == "approved"
     message = EmailMessage()
     message["Subject"] = "TutorInn: retained-content request reviewed"
@@ -155,16 +156,16 @@ def send_former_user_content_removal_outcome(
 
 def send_password_reset_link(to_email: str, raw_token: str) -> bool:
     """Send an approved, one-time reset link; never persist or log the raw token."""
-    host = os.getenv("SMTP_HOST", "").strip()
-    sender = os.getenv("SMTP_FROM", "").strip()
-    base_url = (os.getenv("PUBLIC_APP_URL") or os.getenv("FRONTEND_ORIGIN") or "").strip().rstrip("/")
+    host = settings.smtp_host
+    sender = settings.smtp_from
+    base_url = settings.public_app_url
     if not host or not sender or not base_url.startswith("https://"):
         return False
 
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USERNAME", "")
-    password = os.getenv("SMTP_PASSWORD", "")
-    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
+    port = int(settings.smtp_port)
+    username = settings.smtp_username
+    password = settings.smtp_password
+    use_tls = settings.smtp_use_tls
     link = f"{base_url}/reset-password#token={raw_token}"
 
     message = EmailMessage()
@@ -191,15 +192,15 @@ def send_password_reset_link(to_email: str, raw_token: str) -> bool:
 
 def send_email_verification_link(to_email: str, raw_token: str) -> bool:
     """Send a one-time ownership-verification link without persisting the raw token."""
-    host = os.getenv("SMTP_HOST", "").strip()
-    sender = os.getenv("SMTP_FROM", "").strip()
-    base_url = (os.getenv("PUBLIC_APP_URL") or os.getenv("FRONTEND_ORIGIN") or "").strip().rstrip("/")
+    host = settings.smtp_host
+    sender = settings.smtp_from
+    base_url = settings.public_app_url
     if not host or not sender or not base_url.startswith("https://"):
         return False
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USERNAME", "")
-    password = os.getenv("SMTP_PASSWORD", "")
-    use_tls = os.getenv("SMTP_USE_TLS", "true").strip().lower() in {"1", "true", "yes"}
+    port = int(settings.smtp_port)
+    username = settings.smtp_username
+    password = settings.smtp_password
+    use_tls = settings.smtp_use_tls
     link = f"{base_url}/verify-email#token={raw_token}"
     message = EmailMessage()
     message["Subject"] = "TutorInn: verify your email address"

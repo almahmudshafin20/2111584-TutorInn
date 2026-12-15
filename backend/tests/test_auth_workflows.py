@@ -1928,7 +1928,7 @@ def test_admin_must_explain_deletion_scope_override_and_email_the_reason(monkeyp
     def capture_outcome(*args, **kwargs):
         delivered.update(kwargs)
         return True
-    monkeypatch.setattr(admin_router, "send_account_deletion_outcome", capture_outcome)
+    monkeypatch.setattr(admin_router.deletions, "send_account_deletion_outcome", capture_outcome)
     approved = client.patch(endpoint, headers=admin_headers, json={
         **override,
         "review_note": "Shared learning records must be retained for other members.",
@@ -1976,7 +1976,7 @@ def test_account_only_deletion_commits_retention_and_recovery_token_and_allows_r
         if len(delivered_tokens) == 1:
             raise RuntimeError("Simulated email delivery failure")
         return False
-    monkeypatch.setattr(admin_router, "send_former_user_content_verification", capture_delivery)
+    monkeypatch.setattr(admin_router.deletions, "send_former_user_content_verification", capture_delivery)
 
     admin_headers = _admin_headers_for_part6()
     approved = client.patch(
@@ -2374,7 +2374,7 @@ def test_rejected_former_user_removal_recovers_after_verification_email_failure(
         if len(issued_tokens) == 1:
             raise RuntimeError("Simulated verification email failure")
         return False
-    monkeypatch.setattr(admin_router, "send_former_user_content_verification", fail_first_delivery)
+    monkeypatch.setattr(admin_router.former_users, "send_former_user_content_verification", fail_first_delivery)
 
     rejected = client.patch(
         f"/api/admin/former-user-content-removal-requests/{submitted.json()['id']}",
