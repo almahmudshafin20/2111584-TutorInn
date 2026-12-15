@@ -57,7 +57,9 @@ The implemented backend is under `backend/`:
 - `models.py`: SQLAlchemy persistence models and model-level helpers.
 - `crud.py`: existing MVP business workflows and database read/write operations.
 - `database.py`: engine/session configuration and current database initialization/compatibility behavior.
-- `auth.py`: TutorInn authentication/token and role-related helpers.
+- `core/`: `config.py` (all environment variables), `security.py` (password hashing and JWT), `audit.py` (security/activity events and rate limits), `rbac.py` (current account, role checks, Admin permission matrix).
+- `services/`: business rules and queries shared by routers.
+- `auth.py`: compatibility re-exports of `core/` for older imports; new code imports from `core/`.
 - `tests/`: backend automated tests.
 
 Current routers include system, authentication, account, Beta requests, students, tutors, posts, profiles, Admin, moderation, personal tasks, and groups. Some newer routers currently contain their own persistence/business logic; inspect the actual implementation before assuming every route delegates through a separate CRUD/service layer.
@@ -303,7 +305,7 @@ If a chat summary or informal instruction conflicts with the checked-out code, i
 - Frontend API communication belongs in `frontend/src/api/`. Keep the shared transport in `api/api.ts` and feature request modules beside it. Pages/components must call these modules and must not issue direct HTTP requests.
 - Route-level screens belong in `frontend/src/pages/`; reusable UI belongs in `frontend/src/components/`; shared shells belong in `frontend/src/layouts/`; shared TypeScript contracts belong in `frontend/src/types/`.
 - Backend application code belongs in `backend/app/`. Put FastAPI endpoint modules in `app/routers/`; keep `app/main.py` focused on application creation and router registration.
-- Keep SQLAlchemy models in `app/models.py`, Pydantic contracts in `app/schemas.py`, database/session setup in `app/database.py`, authentication helpers in `app/auth.py`, request dependencies in `app/dependencies.py`, and existing business/data workflows in `app/crud.py`.
+- Keep SQLAlchemy models in `app/models.py`, Pydantic contracts in `app/schemas.py`, database/session setup in `app/database.py`, settings, hashing, JWT, audit events and role checks in `app/core/`, request dependencies in `app/dependencies.py`, and business/data workflows in `app/services/` or the existing `app/crud.py`. Read environment variables only through `app.core.config.settings`. Keep modules under about 300 lines; split a router into a package (as `routers/admin/`) when it grows past that.
 - Do not recreate the former backend-root module layout or introduce a second implementation of the same module. Update imports to use the `app` package.
 - Alembic configuration is `backend/alembic.ini`; environment is `backend/alembic/env.py`; numbered revisions belong in `backend/alembic/versions/`. Alembic metadata comes from `app.models.Base.metadata`.
 - Preserve the existing `supabase/migrations/` SQL history. The Alembic baseline is a no-op marker and does not create the existing schema. Do not stamp an existing database until schema equivalence has been checked, and do not apply the same schema change through both migration systems.
@@ -369,7 +371,7 @@ These rules describe the implemented branch layout and take precedence over olde
 ### Backend placement and startup
 
 - Treat `backend/` as the Python service root and `backend/app/` as the sole application package. The FastAPI import target is `app.main:app`.
-- Put domain HTTP endpoints in `backend/app/routers/`; SQLAlchemy models in `app/models.py`; Pydantic contracts in `app/schemas.py`; engine/session/Base and current compatibility initialization in `app/database.py`; authentication helpers in `app/auth.py`; request dependencies in `app/dependencies.py`; existing business/data workflows in `app/crud.py`.
+- Put domain HTTP endpoints in `backend/app/routers/`; SQLAlchemy models in `app/models.py`; Pydantic contracts in `app/schemas.py`; engine/session/Base and current compatibility initialization in `app/database.py`; settings, hashing, JWT, audit events and role checks in `app/core/`; request dependencies in `app/dependencies.py`; business/data workflows in `app/services/` or the existing `app/crud.py`.
 - Keep `app/main.py` focused on FastAPI construction, router registration, lifespan integration, and configured static frontend mounting. Database compatibility initialization runs through FastAPI lifespan, not as an import-time side effect.
 - Do not duplicate modules at the `backend/` root, invent empty service/repository packages, or relocate Alembic files into `backend/app/` just to match an older proposed tree.
 

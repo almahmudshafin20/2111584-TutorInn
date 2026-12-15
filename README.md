@@ -72,15 +72,17 @@ The implemented backend organization under `backend/` is:
 | Area | Responsibility |
 |---|---|
 | `main.py` | FastAPI application setup and router registration. |
-| `routers/` | Domain endpoint paths, methods, dependencies, status codes, and response models. The Admin, Groups and Personal Tasks routers currently retain substantial query/business logic in route handlers and are a known incremental refactoring gap. |
-| `dependencies.py` / `auth.py` | Request context, authentication, and reusable authorization dependencies/helpers. |
+| `routers/` | Domain endpoint paths, methods, dependencies, status codes, and response models. The Admin API is the `routers/admin/` package, split by responsibility (accounts, tutors, requests, activity, learning, exports, interests, deletions, former users). |
+| `core/` | `config.py` (the one place that reads environment variables), `security.py` (Argon2id + pepper hashing, JWT), `audit.py` (security/activity events and rate limits) and `rbac.py` (current-account dependency, role checks and the Admin permission matrix). |
+| `services/` | Business rules and queries shared by routers, such as account-deletion content removal and Admin list helpers. |
+| `dependencies.py` / `auth.py` | Request dependencies and demo guards; `auth.py` only re-exports the `core` modules for older imports. |
 | `schemas.py` | Pydantic input validation, normalization, and public response contracts. |
 | `models.py` | SQLAlchemy persistence models and model-level helpers. |
 | `crud.py` | Existing MVP business workflows and database reads/writes; extract focused api/repositories when a real feature justifies the boundary. |
 | `database.py` | Database engine/session configuration and current initialization/compatibility behavior. |
 | `tests/` | API, business-rule, ownership, security, and regression tests. |
 
-Keep route handlers focused on HTTP concerns and delegate business/data work. Do not create empty service or repository layers solely to match a target folder tree. The larger target Beta structure documented below is an intended direction, not a claim that every target module already exists.
+Keep route handlers focused on HTTP concerns and delegate business/data work to `services/` or `crud.py`. Read configuration through `core.config.settings`, not `os.getenv`. Keep files under about 300 lines. Do not create empty service or repository layers solely to match a target folder tree. The larger target Beta structure documented below is an intended direction, not a claim that every target module already exists.
 
 #### Validation, authorization, and trust boundaries
 
@@ -132,9 +134,12 @@ The following organization is implemented in this branch while retaining the exi
 ```text
 backend/
 ├── app/                     # FastAPI application package
+│   ├── core/                # config.py, security.py, audit.py, rbac.py
+│   ├── services/            # Business rules and queries shared by routers
 │   ├── routers/             # Domain-specific HTTP endpoints
+│   │   └── admin/           # Admin API split by responsibility
 │   ├── main.py              # FastAPI app setup and router registration
-│   ├── auth.py              # JWT, password and session helpers
+│   ├── auth.py              # Compatibility re-exports of app.core
 │   ├── dependencies.py      # Request dependencies and demo guards
 │   ├── database.py          # SQLAlchemy engine, Base and session dependency
 │   ├── models.py            # SQLAlchemy persistence models
@@ -203,7 +208,8 @@ HTTP request
 ```
 
 - `main.py` creates the FastAPI application and registers the focused routers.
-- `routers/` defines endpoint paths, HTTP methods, dependencies, status codes and response models. Existing MVP route workflows use `crud.py`; newer Admin, Groups and Personal Tasks routers still contain substantial query/business logic in handlers and should be refactored incrementally with tests.
+- `routers/` defines endpoint paths, HTTP methods, dependencies, status codes and response models. Existing MVP route workflows use `crud.py`; Admin business rules that are shared or long (account-deletion content removal, list helpers, CSV cells) live in `services/`. The Groups and Personal Tasks routers still keep their short queries in the handlers.
+- `core/` holds configuration (`config.py`), password hashing and JWT (`security.py`), security/activity events (`audit.py`) and role checks (`rbac.py`).
 - `schemas.py` validates and normalizes incoming payloads and defines public response shapes. Public Student/Tutor response schemas intentionally omit contact details.
 - `crud.py` currently owns the MVP business rules and SQLAlchemy reads/writes, including profile CRUD, post ownership, responses and Admin match review. This is an intentional existing boundary permitted by `AGENTS.md`; separate service/repository modules should be introduced when the next feature scope justifies the split, not as empty layers.
 - `models.py` defines persisted SQLAlchemy entities and subject normalization helpers.
@@ -247,7 +253,7 @@ All existing endpoint paths and methods are retained by this refactor. Swagger/O
 
 ### Earlier target Beta repository structure (roadmap reference)
 
-The following is a historical architectural proposal, not the current folder tree. The verified implementation is documented in **Implemented structure on this refactor branch** and **Current refactor status and contributor quick reference** below. Do not create these proposed nested `core/`, `database/`, `models/`, `schemas/`, `api/`, or `repositories/` packages unless a separately approved refactor establishes that need.
+The following is a historical architectural proposal, not the current folder tree. The verified implementation is documented in **Implemented structure on this refactor branch** and **Current refactor status and contributor quick reference** below. `core/` and `services/` were adopted through Issue #46. Do not create the other proposed nested `database/`, `models/`, `schemas/`, `api/`, or `repositories/` packages unless a separately approved refactor establishes that need.
 
 ```text
 TutorInn/
@@ -332,7 +338,7 @@ This is an illustrative decomposition. Components should be split when doing so 
 - `backend/app/main.py` creates the FastAPI application, registers routers, and configures lifespan startup; it is not a place for endpoint or business logic.
 - `backend/app/models.py` contains SQLAlchemy models; `backend/app/schemas.py` contains Pydantic API contracts.
 - `backend/app/database.py` owns SQLAlchemy engine/session/Base setup and the current MVP compatibility initializer.
-- `backend/app/auth.py` and `backend/app/dependencies.py` contain authentication helpers and request dependencies; `backend/app/crud.py` retains existing business/data workflows.
+- `backend/app/core/` contains settings, password hashing, JWT, audit events and role checks; `backend/app/auth.py` re-exports them for older imports. `backend/app/dependencies.py` contains request dependencies; `backend/app/services/` and `backend/app/crud.py` contain business/data workflows.
 - `backend/tests/` covers routes, business rules, authorization, ownership, startup behavior, and Alembic configuration.
 - Alembic files are kept separately in `backend/alembic/`; they are not application modules. See `backend/alembic/README.md` for safe migration procedures.
 
@@ -348,7 +354,36 @@ HTTP request
 
 A repository layer should be used consistently where it adds value; simple projects should avoid unnecessary abstraction.
 
-### Supabase database access and Row Level Security
+### Production database (Supabase PostgreSQL)
+
+Production data lives in a hosted **Supabase PostgreSQL 17** database (project `2111584-TutorInn`, region `ap-south-1`). It does not live in the Vercel function, so restarting or redeploying the app does not change or lose data.
+
+**Connection**
+- Vercel's Supabase integration provides `POSTGRES_URL` to the backend for Production and for Preview deployments. Both use the same database, which is why `PASSWORD_PEPPER` is identical in both.
+- The backend reads the URL in `app/core/config.py` in this order: `DATABASE_URL`, `POSTGRES_URL`, `POSTGRES_PRISMA_URL`, `POSTGRES_URL_NON_POOLING`.
+- On Vercel, the API refuses to start without one of these. It never falls back to SQLite there, because SQLite files in a serverless function are temporary.
+- The browser never connects to Supabase directly. Only FastAPI does, using SQLAlchemy.
+
+**Schema and migrations**
+- With PostgreSQL, the API never creates or changes tables at startup. `initialize_database()` only checks that every required table exists, and stops with a clear error if a migration is missing.
+- Schema changes are reviewed SQL files in `supabase/migrations/`, applied to Supabase in timestamp order. Matching Alembic revisions live in `backend/alembic/`.
+- 21 of the 24 files are recorded in Supabase's migration history. The other three are idempotent catch-up files that rebuild production's existing state on a clean database, so they change nothing on production:
+  - `20261019164800_catch_up_untracked_tables_and_columns`
+  - `20261119130000_restore_legacy_profile_claim_token_columns`
+  - `20261120010000_align_schema_with_repo_migrations`
+- The `supabase-migration-chain` CI job replays every file on a fresh PostgreSQL 17 database for each pull request, so the chain always builds the full schema.
+- To change the schema:
+  1. Add a new timestamped SQL file. Never edit an applied one.
+  2. Make it idempotent and non-destructive.
+  3. Enable RLS on any new table.
+  4. Let CI replay the chain.
+  5. Apply the file to Supabase, then deploy the code that needs it.
+
+**Persistence check**
+- The demo learning group created on 19 Nov 2026 is still in the database after every redeploy since, including the Preview deployments of PR #47.
+- To repeat the check, create a personal task, redeploy (or wait for the function to go cold), sign in again and confirm the task is still there.
+- `backend/scripts/check_live_workflow.py` exercises create, read, update and delete against the deployed database and removes what it created.
+
 
 - The frontend communicates with the backend through the centralized FastAPI HTTP client; it does not connect directly to Supabase.
 - FastAPI uses SQLAlchemy with the server-side PostgreSQL connection (`DATABASE_URL`, falling back to `POSTGRES_URL`) and enforces TutorInn's own JWT, role, account-status, and ownership checks. Supabase Auth user IDs are not used as TutorInn identities, so policies based on `auth.uid()` would not enforce the application's actual ownership model.
@@ -574,6 +609,70 @@ The script is idempotent and refuses to run against the production database unle
 
 **Status (19 Nov 2026):** The seed was run once against the shared database used by the live site. It created 2 Admin, 1 Tutor and 2 Student accounts, plus Demo Shared Group with 2 members. A demo Student login was checked on the live site. The accounts stay active until the maintainer disables them after grading.
 
+### Token refresh and logout
+
+Signing in returns a 15-minute `access_token` and a `csrf_token`, and sets two cookies:
+
+| Cookie | Readable by JavaScript | Path | Lifetime |
+|---|---|---|---|
+| `tutorinn_refresh` | No (HttpOnly) | `/api/auth` | 7 days |
+| `tutorinn_csrf` | Yes | `/` | 7 days |
+
+**Refresh:** `POST /api/auth/refresh` with no body, sending both cookies and the header `X-CSRF-Token: <value of the tutorinn_csrf cookie>`. Without that header the server answers **403**; this is CSRF protection, not a broken endpoint.
+
+- Every successful refresh rotates the session. You get a new refresh cookie, a new CSRF cookie and `csrf_token`, and a new `access_token`.
+- The previous refresh token and the access tokens issued with it stop working.
+- If an already rotated refresh token is sent again, it is treated as stolen. The whole session family is revoked, the call returns **401**, and the user must sign in again.
+
+**Logout:** `POST /api/auth/logout`. It revokes the session on the server, so its refresh token and every access token issued for it are refused immediately: the server checks the session on every request. It can be called in either of these ways:
+
+- **Browser:** send the cookies with `X-CSRF-Token`, as for refresh.
+- **API client:** send `Authorization: Bearer <access_token>`. No CSRF header is needed, because another website cannot add that header. The same account's cookie session is revoked too.
+
+A refresh cookie sent with neither a matching CSRF header nor a Bearer token of the same account gets **403**, and nothing is revoked.
+
+**Check the whole flow from outside the app** with the standard-library script. It needs a Student or Tutor account and prompts for the password:
+
+```bash
+cd backend
+python scripts/check_token_flow.py --base-url https://<your-deployment> --email <student-email>
+```
+
+It runs these steps in order:
+
+1. Sign in.
+2. Call `/me`.
+3. Refresh with the CSRF header.
+4. Refresh without the header, expecting 403.
+5. Use the old access token, expecting 401.
+6. Reuse the old refresh token, expecting 401 and the session family revoked.
+7. Sign in again and log out.
+8. Use the access token after logout, expecting 401.
+9. Use the refresh token after logout, expecting 401.
+
+The script prints PASS or FAIL for each step. `backend/tests/test_token_flow_script.py` runs the same script against a live local server in CI.
+
+### End-to-end workflow check
+
+`backend/scripts/check_live_workflow.py` checks the main workflows against any deployment with two ordinary Students and, optionally, one Admin. It uses only the Python standard library. Passwords are prompted, and neither passwords nor emails are printed.
+
+```bash
+cd backend
+python scripts/check_live_workflow.py --base-url https://<your-deployment> \
+  --student-a <first-student-email> --student-b <second-student-email> --admin <admin-email>
+```
+
+- **Student A:** creates, reads, lists, updates and deletes a personal task and a tutoring request.
+- **Student B:** must get 404 when reading, updating or deleting A's items, and A's data must stay unchanged.
+- **Role boundaries:** anonymous access to private data must get 401, and a Student must get 403 from the Admin API.
+- **Admin:** must load the overview and the account list.
+- **Server errors:** any HTTP 5xx is reported as a failure.
+- **Cleanup:** everything the script creates is labelled `[live-check]` and deleted at the end, even when a step fails, and every session it opened is signed out.
+
+`backend/tests/test_live_workflow_script.py` runs the same script against a live local server in CI.
+
+Test data left by the CSE309 assessment (learning groups named `E2E-AUDIT…`) is removed with `backend/scripts/remove_assessment_test_group.py`. It is a dry run by default and changes the database only with `--apply`. It touches no account and no other group, and `backend/tests/test_remove_assessment_test_group.py` checks that.
+
 ### Beta API routes
 
 | Method | Endpoint | Purpose |
@@ -581,8 +680,8 @@ The script is idempotent and refuses to run against the production database unle
 | POST | `/api/auth/register/student` | Register Student and create linked profile |
 | POST | `/api/auth/register/tutor` | Register Tutor and create linked profile |
 | POST | `/api/auth/login` | Shared role-aware login |
-| POST | `/api/auth/refresh` | CSRF-protected refresh rotation |
-| POST | `/api/auth/logout` | Revoke current refresh session |
+| POST | `/api/auth/refresh` | CSRF-protected refresh rotation (see [Token refresh and logout](#token-refresh-and-logout)) |
+| POST | `/api/auth/logout` | Revoke the current session (CSRF header with cookies, or a Bearer token) |
 | GET | `/api/auth/me` | Read authenticated account |
 | GET / DELETE | `/api/auth/sessions`, `/api/auth/sessions/{id}` | List/revoke own sessions |
 | DELETE | `/api/auth/admin/sessions/{id}` | Admin revokes a user's session |
@@ -688,6 +787,14 @@ Keep database credentials private. Configure a persistent PostgreSQL database fo
 | GET | `/api/admin/responses` | Admin list of Interested responses by review status |
 | POST | `/api/responses/{id}/approve` | Approve one Interested response |
 | POST | `/api/responses/{id}/reject` | Reject one Interested response |
+| GET | `/api/admin/overview` | Admin overview statistics and 7-day trends |
+| POST | `/api/admin/users/{id}/ban` | Ban a Student or Tutor; body `{"reason": "..."}` (5-500 characters); signs the account out and writes `admin_account_banned` to the audit log |
+| POST | `/api/admin/users/{id}/unban` | Restore a banned or suspended account to active; body `{"reason": "..."}`; writes `admin_account_unbanned` |
+| PATCH | `/api/admin/users/{id}/status` | General status change (`active`, `banned` or `suspended`) with a reason, used by the dashboard |
+| POST / DELETE | `/api/admin/users/{id}/admin-role` | Grant or revoke Admin (First Admin only for grant); body `{"reason": "..."}` |
+| PUT | `/api/groups/{group_id}/members/{student_account_id}/permissions` | Group owner sets a member's `can_create_tasks`, `can_edit_tasks` and `can_assign_tasks` |
+
+Every route has a summary, field descriptions and request examples in the interactive docs at `/api/docs`.
 
 Profile CRUD does not depend on the currently selected profile, so profiles can be edited or deleted directly from their directory pages. Creating posts, changing responses, and managing an authored post requires the selected profile headers:
 
@@ -708,6 +815,11 @@ The two headers represent demo selection only and are not authentication.
 - `/tutors` — read-only public Tutor directory
 - `/tutors/{id}` — public Tutor details
 - `/students` and `/students/{id}` — redirect to Student registration; Student profile management requires an authenticated account
+- `/dashboard`, `/profile` and `/groups` — signed-in pages; `/groups` is for Students and Tutors
+- `/admin/*` — Admin pages (`/admin/password-resets` also allows Moderators)
+- Any other path — HTTP 404 on Vercel; the app's Not Found page in local development
+
+Protected pages are wrapped in the `RequireRole` route guard (`frontend/src/routes/RequireRole.tsx`). While the session is checked it shows only "Checking your account…". A signed-out visitor is sent to `/login?next=<page>` and returns there after signing in (only same-site paths are accepted). An account with the wrong role sees an Access denied page. The protected page is not mounted in either case, so no admin layout is rendered and no admin API call is made. The backend still enforces every permission on its own.
 
 
 ## Verification
@@ -716,7 +828,7 @@ GitHub Actions builds the TypeScript frontend and runs the backend test suite. C
 
 ## Vercel
 
-The existing `vercel.json` routes `/api/*` to the FastAPI backend and other paths to the Rspack-built frontend. Add `DATABASE_URL`, `JWT_SECRET`, and `PASSWORD_PEPPER` to backend environment variables before deploying. Verify actual deployment status and logs in Vercel; repository configuration alone does not prove a deployment is working.
+The existing `vercel.json` routes `/api/*` to the FastAPI backend and other paths to the Rspack-built frontend. The frontend service rewrites only the known app paths to `index.html`. Any other path is not rewritten, so Vercel answers it with HTTP 404 instead of returning the home page with HTTP 200. In local development the dev server serves every path, and the app shows its own Not Found page. When you add a page, add its path to `App.tsx` and to the frontend `rewrites` in `vercel.json`; `frontend/tests/route_guard.test.mjs` checks that both lists match. Add `DATABASE_URL`, `JWT_SECRET`, and `PASSWORD_PEPPER` to backend environment variables before deploying. There are no development fallbacks for these secrets. On Vercel, or when `ENVIRONMENT=production`, the API refuses to start if the database URL is missing or `JWT_SECRET` or `PASSWORD_PEPPER` is shorter than 32 characters (`app/core/config.py`, `require_production_secrets`). Verify actual deployment status and logs in Vercel; repository configuration alone does not prove a deployment is working.
  
 
 ## Current layered repository structure (implemented)
@@ -728,6 +840,7 @@ frontend/src/
 ├── api/                 # Shared HTTP client and feature API modules
 ├── components/          # Reusable UI components
 ├── pages/               # Route-level pages (Home, About, Login, Register, dashboards, etc.)
+├── routes/              # RequireRole route guard and safe post-login redirect
 ├── layouts/             # Shared page layouts
 ├── context/             # Authentication and theme state
 ├── hooks/               # Reusable React hooks
@@ -737,9 +850,11 @@ frontend/src/
 
 backend/
 ├── app/                 # FastAPI application package
-│   ├── routers/         # Domain-specific HTTP endpoints
+│   ├── core/            # Settings, hashing/JWT, audit events, role checks
+│   ├── services/        # Business rules and queries shared by routers
+│   ├── routers/         # Domain-specific HTTP endpoints (admin/ is a package)
 │   ├── main.py          # FastAPI app creation and router registration
-│   ├── auth.py          # JWT/password/session authentication helpers
+│   ├── auth.py          # Compatibility re-exports of app.core
 │   ├── dependencies.py  # Request dependencies and legacy/demo guards
 │   ├── database.py      # SQLAlchemy engine, Base and session dependency
 │   ├── models.py        # SQLAlchemy persistence models
@@ -766,7 +881,8 @@ supabase/migrations/     # Existing Supabase SQL migration history
 - `app/routers/` owns HTTP paths, methods, dependencies, status codes and response models.
 - `app/models.py` and `app/schemas.py` remain separate: SQLAlchemy persistence versus Pydantic API contracts.
 - `app/crud.py` retains current MVP database/business workflows. Extract a focused service/repository only when a real domain boundary justifies it.
-- `app/database.py` owns SQLAlchemy engine/session/Base setup. `app/auth.py` and `app/dependencies.py` own reusable authentication and request dependencies.
+- `app/database.py` owns SQLAlchemy engine/session/Base setup. `app/core/` owns settings, hashing, JWT, audit events and role checks; `app/dependencies.py` owns request dependencies.
+- `app/services/` holds business rules shared by routers. Read environment variables only through `app.core.config.settings`.
 
 ### Migration ownership and Alembic
 

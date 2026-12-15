@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_account, record_security_event
+from ..core.audit import record_security_event
+from ..core.rbac import get_current_account
 from ..database import get_db
 from ..models import ContentReport, LearningPost, ManagedSubject, SecurityEvent, Student, Tutor, UserAccount
 

@@ -37,7 +37,7 @@ export default function AdminFormerUserRequestsPage() {
   return <AppLayout><section className="page-intro compact"><p className="eyebrow">ADMINISTRATION</p><h1>Former-user content removal</h1><p>Review one-time verified requests to remove content retained after account deletion.</p><div className="actions"><a className="button secondary" href="/admin">Back to Admin dashboard</a><a className="button secondary" href="/admin/deletions">Back to account deletion</a><button className="button secondary" onClick={() => void load()}>Refresh</button></div></section>
     {error && <div className="alert error" role="alert">{error}</div>}{notice && <div className="alert success" role="status">{notice}</div>}
     <section className="panel dashboard-panel"><h2>Pending requests</h2>
-      {loading ? <p className="muted">Loading…</p> : items.length === 0 ? <p className="muted">No pending former-user requests.</p> :
+      {loading ? <p className="muted">Loading…</p> : items.length === 0 ? (error ? <p className="muted">Requests could not be loaded. <button type="button" className="small-button" onClick={() => void load()}>Try again</button></p> : <p className="muted">No pending former-user requests.</p>) :
         <div className="profile-list">{items.map(item => <article className="profile-card" key={item.id}><div className="profile-info">
           <h3>Former account: {item.account_email}</h3><p>Request #{item.id} · Deletion #{item.deletion_request_id} · {new Date(item.requested_at).toLocaleString()}</p>
           <p>Selected for removal: {item.selected_content.map(value => value.content_type + " #" + value.content_id).join(", ")}</p>

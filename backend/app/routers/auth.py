@@ -1,6 +1,5 @@
 import hmac
 import json
-import os
 import secrets
 import uuid
 from datetime import timedelta
@@ -10,11 +9,10 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import (
-    create_access_token, decode_access_token, enforce_auth_rate_limit, failed_login_count, get_current_account, hash_password, password_hash_needs_upgrade,
-    record_security_event, refresh_token_days, require_roles, timestamp, token_hash,
-    utc_now, validate_jwt_settings, verify_password,
-)
+from ..core.config import settings
+from ..core.audit import enforce_auth_rate_limit, failed_login_count, record_security_event
+from ..core.rbac import get_current_account, require_roles
+from ..core.security import create_access_token, decode_access_token, hash_password, password_hash_needs_upgrade, refresh_token_days, timestamp, token_hash, utc_now, validate_jwt_settings, verify_password
 from ..database import get_db
 from ..models import RefreshSession, Student, Tutor, UserAccount
 from ..schemas import (
@@ -31,12 +29,12 @@ CSRF_COOKIE_PATH = "/"
 
 
 def _cookie_settings() -> tuple[bool, str]:
-    secure_setting = os.getenv("COOKIE_SECURE")
-    is_deployed = os.getenv("ENVIRONMENT", "").lower() == "production" or os.getenv("VERCEL") == "1"
+    secure_setting = settings.cookie_secure
+    is_deployed = settings.is_deployed
     secure = secure_setting.strip().lower() in {"1", "true", "yes", "on"} if secure_setting is not None else is_deployed
     if is_deployed and not secure:
         raise HTTPException(status_code=503, detail="Secure authentication cookies cannot be disabled in a production deployment.")
-    same_site = os.getenv("COOKIE_SAMESITE", "lax").lower()
+    same_site = settings.cookie_samesite.lower()
     if same_site not in {"lax", "strict", "none"}:
         raise HTTPException(status_code=503, detail="COOKIE_SAMESITE must be lax, strict, or none.")
     if same_site == "none" and not secure:
@@ -218,7 +216,16 @@ def register_tutor(
     return _token_response(account, request, response, db)
 
 
-@router.post("/login", response_model=AuthTokenResponse)
+@router.post(
+    "/login",
+    response_model=AuthTokenResponse,
+    summary="Sign in",
+    description=(
+        "Returns a 15-minute `access_token` (send it as `Authorization: Bearer <token>`) and a `csrf_token`. "
+        "It also sets two cookies: `tutorinn_refresh` (HttpOnly, path `/api/auth`, 7 days) and "
+        "`tutorinn_csrf` (readable, path `/`). Keep both cookies for `/api/auth/refresh` and `/api/auth/logout`."
+    ),
+)
 def login(
     payload: LoginInput,
     request: Request,
@@ -228,8 +235,8 @@ def login(
     validate_jwt_settings()
     enforce_auth_rate_limit(db, request, "login", limit_env="LOGIN_IP_MAX_ATTEMPTS", window_env="LOGIN_IP_WINDOW_SECONDS", default_limit=30, default_window_seconds=900, attempted_email=payload.email)
     try:
-        max_attempts = int(os.getenv("LOGIN_MAX_ATTEMPTS", "5"))
-        lockout_minutes = int(os.getenv("LOGIN_LOCKOUT_MINUTES", "15"))
+        max_attempts = int(settings.login_max_attempts)
+        lockout_minutes = int(settings.login_lockout_minutes)
     except ValueError as exc:
         raise HTTPException(status_code=503, detail="Login lockout settings must be integers.") from exc
     if not 1 <= max_attempts <= 20 or not 1 <= lockout_minutes <= 1440:
@@ -262,7 +269,20 @@ def login(
     return _token_response(account, request, response, db)
 
 
-@router.post("/refresh", response_model=AuthTokenResponse)
+@router.post(
+    "/refresh",
+    response_model=AuthTokenResponse,
+    summary="Rotate the refresh token and get a new access token",
+    description=(
+        "Send the `tutorinn_refresh` and `tutorinn_csrf` cookies **and** the header `X-CSRF-Token` with the same "
+        "value as the `tutorinn_csrf` cookie (also returned as `csrf_token` by login and refresh). No request body.\n\n"
+        "Every successful call rotates the session: the old refresh token and the access tokens issued with it stop "
+        "working, and new cookies, a new `csrf_token` and a new `access_token` are returned. Sending an old, already "
+        "rotated refresh token again is treated as theft: the whole session family is revoked and you must sign in again.\n\n"
+        "Errors: 401 missing, unknown, expired or reused refresh token; 403 missing or wrong `X-CSRF-Token`, "
+        "or a banned/suspended account; 429 too many attempts."
+    ),
+)
 def refresh_session(request: Request, response: Response, db: Session = Depends(get_db)) -> AuthTokenResponse:
     enforce_auth_rate_limit(db, request, "refresh", limit_env="REFRESH_MAX_ATTEMPTS", window_env="REFRESH_WINDOW_SECONDS", default_limit=30, default_window_seconds=60)
     csrf_token = _require_csrf(request)
@@ -334,18 +354,57 @@ def refresh_session(request: Request, response: Response, db: Session = Depends(
     )
 
 
-@router.post("/logout")
+def _bearer_claims(request: Request) -> dict | None:
+    """Claims of a valid Bearer access token on the request, or None."""
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        return None
+    try:
+        return decode_access_token(token.strip())
+    except HTTPException:
+        return None
+
+
+@router.post(
+    "/logout",
+    summary="Sign out and revoke the session",
+    description=(
+        "Revokes the current session so its refresh token **and** every access token issued for it stop working at once "
+        "(the server checks the session on every request). Two ways to call it:\n\n"
+        "- Browser: send the `tutorinn_refresh` and `tutorinn_csrf` cookies with the header `X-CSRF-Token` "
+        "equal to the `tutorinn_csrf` cookie.\n"
+        "- API client: send `Authorization: Bearer <access_token>`. A Bearer header cannot be added by another "
+        "website, so no CSRF header is needed; the cookie session of the same account is revoked too.\n\n"
+        "Clears both auth cookies. Errors: 403 when a refresh cookie is sent without a matching `X-CSRF-Token` "
+        "and without a valid Bearer token of the same account (nothing is revoked in that case)."
+    ),
+)
 def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> dict[str, str]:
+    claims = _bearer_claims(request)
+    bearer_account_id = int(claims["sub"]) if claims else None
+    to_revoke: list[RefreshSession] = []
     raw_refresh = request.cookies.get(REFRESH_COOKIE, "")
     if raw_refresh:
-        csrf_token = _require_csrf(request)
         session = db.scalar(select(RefreshSession).where(RefreshSession.token_hash == token_hash(raw_refresh)))
-        if session and session.revoked_at is None:
-            if not hmac.compare_digest(session.csrf_token_hash, token_hash(csrf_token)):
+        bearer_owns_cookie = bearer_account_id is not None and (session is None or session.account_id == bearer_account_id)
+        if not bearer_owns_cookie:
+            csrf_token = _require_csrf(request)
+            if session and session.revoked_at is None and not hmac.compare_digest(session.csrf_token_hash, token_hash(csrf_token)):
                 raise HTTPException(status_code=403, detail="CSRF token does not match this session.")
-            session.revoked_at = timestamp()
-            session.last_used_at = timestamp()
-            db.commit()
+        if session and session.revoked_at is None:
+            to_revoke.append(session)
+    if claims:
+        bearer_session = db.get(RefreshSession, int(claims["sid"]))
+        if (bearer_session is not None and bearer_session.account_id == bearer_account_id
+                and bearer_session.revoked_at is None and bearer_session not in to_revoke):
+            to_revoke.append(bearer_session)
+    if to_revoke:
+        now = timestamp()
+        for session in to_revoke:
+            session.revoked_at = now
+            session.last_used_at = now
+        db.commit()
+        for session in to_revoke:
             record_security_event(db, "session_revoked", request, account_id=session.account_id, details="reason=logout")
     _clear_auth_cookies(response)
     return {"message": "Logged out."}

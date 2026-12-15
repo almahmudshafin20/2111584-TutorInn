@@ -1,10 +1,19 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 
 const api = await readFile(new URL("../src/api/admin.ts", import.meta.url), "utf8")
 const page = await readFile(new URL("../src/pages/AdminReviewPage.tsx", import.meta.url), "utf8")
-const router = await readFile(new URL("../../backend/app/routers/admin.py", import.meta.url), "utf8")
+const adminRouterDir = new URL("../../backend/app/routers/admin/", import.meta.url)
+const adminRouterFiles = (await readdir(adminRouterDir)).filter((name) => name.endsWith(".py")).sort()
+const adminServiceDir = new URL("../../backend/app/services/", import.meta.url)
+const adminServiceFiles = (await readdir(adminServiceDir)).filter((name) => name.endsWith(".py")).sort()
+// The Admin API is a package (routers/admin/) with shared rules in services/, so read them together.
+const router = (await Promise.all([
+  ...adminRouterFiles.map((name) => readFile(new URL(name, adminRouterDir), "utf8")),
+  ...adminServiceFiles.map((name) => readFile(new URL(name, adminServiceDir), "utf8")),
+])).join("\n")
+const config = await readFile(new URL("../../backend/app/core/config.py", import.meta.url), "utf8")
 const deployment = await readFile(new URL("../../vercel.json", import.meta.url), "utf8")
 
 test("Admin API exposes overview, moderation, verification, audit and export workflows", () => {
@@ -103,8 +112,10 @@ test("Admin security summaries expose distinct sources and the newest 50 hostile
 })
 
 test("activity retention is configurable, secret-protected and scheduled", () => {
-  assert.match(router, /ACTIVITY_RETENTION_DAYS/)
-  assert.match(router, /CRON_SECRET/)
+  assert.match(config, /ACTIVITY_RETENTION_DAYS/)
+  assert.match(config, /CRON_SECRET/)
+  assert.match(router, /settings\.activity_retention_days/)
+  assert.match(router, /settings\.cron_secret/)
   assert.match(router, /timedelta\(hours=1\)/)
   assert.match(router, /SecurityEvent\.event_type\.like\("auth_attempt_%"/)
   assert.match(deployment, /"path": "\/api\/internal\/maintenance\/activity-retention"/)
@@ -132,11 +143,11 @@ test("account deletion is request-only for Students and Tutors and Admin-reviewe
   assert.match(deletionPage, /issueFreshLink/)
   assert.match(deletionPage, /Reject and reactivate/)
   assert.match(app, /\/admin\/deletions/)
-  assert.match(accountRouter, /@router\.post\("\/api\/me\/deletion-request"/)
+  assert.match(accountRouter, /@router\.post\(\s*"\/api\/me\/deletion-request"/)
   assert.match(router, /@router\.get\("\/api\/admin\/account-deletion-requests"/)
   assert.match(router, /@router\.patch\("\/api\/admin\/account-deletion-requests\/{request_id}"/)
   assert.match(router, /deletion_pending/)
-  assert.match(router, /_delete_selected_content/)
+  assert.match(router, /delete_selected_content\(/)
   assert.match(router, /former-user-link/)
 })
 

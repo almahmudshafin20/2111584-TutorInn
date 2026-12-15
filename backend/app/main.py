@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -8,13 +7,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .core.config import require_production_secrets, settings
 from .database import initialize_database
 from .routers import account, admin, auth, beta_requests, posts, profiles, students, system, tasks, groups, tutors, moderation, email_verification, password_resets, first_admin_transfer
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize the database when the API process starts."""
+    """Check required secrets, then initialize the database when the API process starts."""
+    require_production_secrets()
     initialize_database()
     yield
 
@@ -54,7 +55,7 @@ def parse_trusted_origins(raw: str) -> list[str]:
 
 
 trusted_origins = parse_trusted_origins(
-    os.getenv("TRUSTED_ORIGINS", os.getenv("FRONTEND_ORIGIN", ""))
+    settings.trusted_origins
 )
 if trusted_origins:
     app.add_middleware(
@@ -91,7 +92,7 @@ async def security_headers(request: Request, call_next):
         f"form-action 'self'; img-src 'self' data: https:; style-src {style_sources}; "
         f"script-src {script_sources}; connect-src {connect_sources}; font-src 'self' data: https:",
     )
-    if os.getenv("ENVIRONMENT", "").lower() == "production" or os.getenv("VERCEL") == "1":
+    if settings.is_deployed:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 

@@ -11,7 +11,7 @@ export default function AdminSubjectsPage() {
   const [draft, setDraft] = useState("")
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(true)
   async function load() { setBusy(true); setError(""); try { setItems(await getManagedSubjects()) } catch (e) { setError(e instanceof Error ? e.message : "Could not load subjects.") } finally { setBusy(false) } }
   useEffect(() => { if (account?.role === "admin") void load() }, [account?.id, account?.role])
   if (loading) return <AppLayout><p>Checking your account…</p></AppLayout>
@@ -30,7 +30,8 @@ export default function AdminSubjectsPage() {
     <section className="panel"><div className="admin-toolbar-actions"><h2>Active subjects ({activeItems.length})</h2><button className="button secondary" disabled={busy} onClick={() => void load()}>Refresh</button></div>
       {activeItems.map(renderSubject)}
       {!activeItems.length && items.length > 0 && <div className="empty-state">All subjects are deactivated. Activate one below to make it available again.</div>}
-      {!items.length && !busy && <div className="empty-state">No subjects yet. Add the first catalogue entry above.</div>}
+      {busy && !items.length && <p className="muted" role="status">Loading subjects…</p>}
+      {!items.length && !busy && <div className="empty-state">{error ? "Subjects could not be loaded. Use Refresh to try again." : "No subjects yet. Add the first catalogue entry above."}</div>}
     </section>
     <section className="panel" aria-labelledby="deactivated-subjects-heading"><div className="admin-toolbar-actions"><h2 id="deactivated-subjects-heading">Deactivated subjects ({inactiveItems.length})</h2></div><p className="muted">Hidden from new profile selections. Existing profile data is kept, and you can activate a subject here at any time.</p>
       {inactiveItems.length ? inactiveItems.map(renderSubject) : <div className="empty-state">No deactivated subjects. Deactivate a subject above to hide it from new profile selections; it will appear here.</div>}

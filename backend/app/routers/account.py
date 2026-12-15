@@ -7,7 +7,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_account, hash_password, record_activity_event, record_security_event, require_roles, timestamp, verify_password
+from ..core.audit import record_activity_event, record_security_event
+from ..core.rbac import get_current_account, require_roles
+from ..core.security import hash_password, timestamp, verify_password
 from ..database import get_db
 from ..models import (AccountDeletionRequest, ContentReport, GroupLearningTask, GroupTaskAssignment, InterestResponse, LearningGroup, LearningGroupMember, LearningPost, PersonalLearningTask, RefreshSession, SecurityEvent, Student, Tutor, TutorVerification, UserAccount, FormerUserContentToken, FormerUserContentRemovalRequest, RetainedContent)
 from ..schemas import (
@@ -197,7 +199,18 @@ def list_my_deletion_content(
     return {"items": items}
 
 
-@router.post("/api/me/deletion-request", status_code=201)
+@router.post(
+    "/api/me/deletion-request",
+    status_code=201,
+    summary="Request deletion of my account",
+    description=(
+        "Students and Tutors ask an Admin to delete their account. Only `current_password` is required; "
+        "every other field is optional (see the schema). The account becomes `deletion_pending` until an "
+        "Admin approves or rejects the request. "
+        "Errors: 400 for a wrong password, 409 when a request is already pending, 422 for an invalid "
+        "content selection (for example `selected_content` without `content_action: delete_selected`)."
+    ),
+)
 def request_account_deletion(
     payload: AccountDeletionRequestInput,
     request: Request,
@@ -312,7 +325,16 @@ def _former_user_token_record(db: Session, raw_token: str, *, lock: bool = False
     return record, deletion
 
 
-@router.post("/api/former-user/retained-content")
+@router.post(
+    "/api/former-user/retained-content",
+    summary="List a former user's retained content",
+    description=(
+        "No sign-in needed. A former user sends the one-time `token` from the link emailed after their "
+        "account was deleted and gets the content that was kept. "
+        "Errors: 400 when the token is unknown, already used or expired; 422 when the token is shorter "
+        "than 32 characters."
+    ),
+)
 def list_former_user_retained_content(payload: FormerUserContentLookupInput, db: Session = Depends(get_db)) -> dict:
     _record, deletion = _former_user_token_record(db, payload.token)
     rows = db.scalars(select(RetainedContent).where(
@@ -346,7 +368,17 @@ def list_former_user_retained_content(payload: FormerUserContentLookupInput, db:
     return {"items": items, "deletion_request_id": deletion.id}
 
 
-@router.post("/api/former-user/content-removal-requests", status_code=201)
+@router.post(
+    "/api/former-user/content-removal-requests",
+    status_code=201,
+    summary="Ask an Admin to remove retained content",
+    description=(
+        "No sign-in needed. Send the same one-time `token` and 1-200 items from "
+        "`POST /api/former-user/retained-content`. The token is used up and an Admin reviews the request. "
+        "Errors: 400 for an invalid, used or expired token, 409 when a request is already awaiting review, "
+        "422 for an empty or duplicate selection or an item that is not retained for this user."
+    ),
+)
 def submit_former_user_content_removal(
     payload: FormerUserContentRemovalInput,
     request: Request,

@@ -375,6 +375,102 @@ def test_logout_revokes_access_session_and_clears_auth_cookies():
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {access}"}).status_code == 401
 
 
+def test_every_refresh_rotates_tokens_and_old_pairs_stop_working():
+    client.cookies.clear()
+    registered = register_student(f"rotate-each-{uuid.uuid4().hex[:10]}@example.com")
+    assert registered.status_code == 201, registered.text
+    seen_refresh = [client.cookies.get("tutorinn_refresh")]
+    seen_csrf = [registered.json()["csrf_token"]]
+    seen_access = [registered.json()["access_token"]]
+    assert seen_csrf[0] == client.cookies.get("tutorinn_csrf")
+
+    for _ in range(3):
+        rotated = client.post("/api/auth/refresh", headers={"X-CSRF-Token": client.cookies.get("tutorinn_csrf")})
+        assert rotated.status_code == 200, rotated.text
+        assert rotated.json()["csrf_token"] == client.cookies.get("tutorinn_csrf")
+        seen_refresh.append(client.cookies.get("tutorinn_refresh"))
+        seen_csrf.append(rotated.json()["csrf_token"])
+        seen_access.append(rotated.json()["access_token"])
+
+    assert len(set(seen_refresh)) == 4 and len(set(seen_csrf)) == 4 and len(set(seen_access)) == 4
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {seen_access[-1]}"}).status_code == 200
+    for old_access in seen_access[:-1]:
+        assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_access}"}).status_code == 401
+
+
+def test_reused_refresh_token_is_rejected_after_rotation_and_logout():
+    client.cookies.clear()
+    registered = register_student(f"reuse-after-logout-{uuid.uuid4().hex[:10]}@example.com")
+    assert registered.status_code == 201, registered.text
+    refresh = client.cookies.get("tutorinn_refresh")
+    csrf = client.cookies.get("tutorinn_csrf")
+    access = registered.json()["access_token"]
+
+    logged_out = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf, "Authorization": f"Bearer {access}"})
+    assert logged_out.status_code == 200, logged_out.text
+    client.cookies.clear()
+    reused = client.post("/api/auth/refresh", cookies={"tutorinn_refresh": refresh, "tutorinn_csrf": csrf},
+                         headers={"X-CSRF-Token": csrf})
+    assert reused.status_code == 401
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {access}"}).status_code == 401
+
+
+def test_api_client_logout_with_bearer_token_only_revokes_that_session():
+    client.cookies.clear()
+    email = f"bearer-logout-{uuid.uuid4().hex[:10]}@example.com"
+    registered = register_student(email)
+    assert registered.status_code == 201, registered.text
+    access = registered.json()["access_token"]
+    client.cookies.clear()  # an API client that keeps no cookies
+
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {access}"}).status_code == 200
+    logged_out = client.post("/api/auth/logout", headers={"Authorization": f"Bearer {access}"})
+    assert logged_out.status_code == 200, logged_out.text
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {access}"}).status_code == 401
+
+
+def test_logout_with_cookies_and_bearer_but_no_csrf_header_revokes_the_session():
+    client.cookies.clear()
+    registered = register_student(f"bearer-cookie-logout-{uuid.uuid4().hex[:10]}@example.com")
+    assert registered.status_code == 201, registered.text
+    access = registered.json()["access_token"]
+    refresh = client.cookies.get("tutorinn_refresh")
+    csrf = client.cookies.get("tutorinn_csrf")
+
+    logged_out = client.post("/api/auth/logout", headers={"Authorization": f"Bearer {access}"})
+    assert logged_out.status_code == 200, logged_out.text
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {access}"}).status_code == 401
+    client.cookies.clear()
+    assert client.post("/api/auth/refresh", cookies={"tutorinn_refresh": refresh, "tutorinn_csrf": csrf},
+                       headers={"X-CSRF-Token": csrf}).status_code == 401
+
+
+def test_logout_cannot_revoke_another_accounts_cookie_session_with_a_bearer_token():
+    client.cookies.clear()
+    victim = register_student(f"logout-victim-{uuid.uuid4().hex[:10]}@example.com")
+    assert victim.status_code == 201, victim.text
+    victim_access = victim.json()["access_token"]
+    victim_refresh = client.cookies.get("tutorinn_refresh")
+    victim_csrf = client.cookies.get("tutorinn_csrf")
+    client.cookies.clear()
+    other = register_student(f"logout-other-{uuid.uuid4().hex[:10]}@example.com")
+    other_access = other.json()["access_token"]
+    client.cookies.clear()
+
+    denied = client.post("/api/auth/logout", cookies={"tutorinn_refresh": victim_refresh, "tutorinn_csrf": victim_csrf},
+                         headers={"Authorization": f"Bearer {other_access}"})
+    assert denied.status_code == 403
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {victim_access}"}).status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {other_access}"}).status_code == 200
+
+
+def test_openapi_documents_the_csrf_header_for_refresh_and_logout():
+    schema = client.get("/api/openapi.json").json()
+    for path in ("/api/auth/refresh", "/api/auth/logout"):
+        description = schema["paths"][path]["post"]["description"]
+        assert "X-CSRF-Token" in description and "tutorinn_csrf" in description
+
+
 def test_account_can_list_and_revoke_only_its_own_sessions():
     suffix = uuid.uuid4().hex[:10]
     registered = register_student(f"sessions-{suffix}@example.com")
@@ -1928,7 +2024,7 @@ def test_admin_must_explain_deletion_scope_override_and_email_the_reason(monkeyp
     def capture_outcome(*args, **kwargs):
         delivered.update(kwargs)
         return True
-    monkeypatch.setattr(admin_router, "send_account_deletion_outcome", capture_outcome)
+    monkeypatch.setattr(admin_router.deletions, "send_account_deletion_outcome", capture_outcome)
     approved = client.patch(endpoint, headers=admin_headers, json={
         **override,
         "review_note": "Shared learning records must be retained for other members.",
@@ -1976,7 +2072,7 @@ def test_account_only_deletion_commits_retention_and_recovery_token_and_allows_r
         if len(delivered_tokens) == 1:
             raise RuntimeError("Simulated email delivery failure")
         return False
-    monkeypatch.setattr(admin_router, "send_former_user_content_verification", capture_delivery)
+    monkeypatch.setattr(admin_router.deletions, "send_former_user_content_verification", capture_delivery)
 
     admin_headers = _admin_headers_for_part6()
     approved = client.patch(
@@ -2374,7 +2470,8 @@ def test_rejected_former_user_removal_recovers_after_verification_email_failure(
         if len(issued_tokens) == 1:
             raise RuntimeError("Simulated verification email failure")
         return False
-    monkeypatch.setattr(admin_router, "send_former_user_content_verification", fail_first_delivery)
+    monkeypatch.setattr(admin_router.former_users, "send_former_user_content_verification", fail_first_delivery)
+    monkeypatch.setattr(admin_router.deletions, "send_former_user_content_verification", fail_first_delivery)
 
     rejected = client.patch(
         f"/api/admin/former-user-content-removal-requests/{submitted.json()['id']}",
