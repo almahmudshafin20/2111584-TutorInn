@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
 
 export type Theme = "light" | "dark"
-export type PaletteId = "royal-blue" | "charcoal-red" | "nude-mocha" | "teal-peach" | "strawberry-scarlet" | "grape-orchid" | "lemon-olive" | "passion-aubergine" | "peach-vermilion" | "orange-cream" | "deep-teal-fuchsia" | "warm-umber-cyan" | "sky-blue-cloudy" | "sapphire-neon" | "red-orange-punk" | "brown-cream-baby-blue" | "sage-tomato" | "gray-silver-yellow"
+export type PaletteId = "royal-blue" | "charcoal-red" | "nude-mocha" | "teal-peach" | "strawberry-scarlet" | "grape-orchid" | "lemon-olive" | "passion-aubergine" | "peach-vermilion" | "orange-cream" | "deep-teal-fuchsia" | "warm-umber-cyan" | "sky-blue-cloudy" | "sapphire-neon" | "red-orange-punk" | "brown-cream-baby-blue" | "sage-tomato" | "gray-silver-yellow" | "kimolus-olive" | "koicha-matcha" | "shade-cobalt" | "blush-burgundy" | "steel-ice" | "pistachio-sand" | "forest-lime" | "charcoal-orange" | "navy-violet" | "burgundy-hotpink" | "mauve-lavender" | "cobalt-sun" | "black-acid" | "glacier-lemon" | "teal-orange" | "cream-orchid"
 
 // Each palette's swatches are shown in the picker. themeColor sets the browser toolbar colour for Day and Night.
 export const THEME_PALETTES: { id: PaletteId; name: string; colors: [string, string, string]; themeColor: { light: string; dark: string } }[] = [
@@ -23,6 +23,22 @@ export const THEME_PALETTES: { id: PaletteId; name: string; colors: [string, str
   { id: "brown-cream-baby-blue", name: "Brown, Cream & Baby Blue", colors: ["#3D2418", "#F2E8D5", "#8FC6F5"], themeColor: { light: "#F2E8D5", dark: "#141316" } },
   { id: "sage-tomato", name: "Sage & Tomato Red", colors: ["#8FAF8A", "#F7F7EF", "#E0533D"], themeColor: { light: "#F7F7EF", dark: "#27191B" } },
   { id: "gray-silver-yellow", name: "Gray, Silver & Yellow", colors: ["#2B2D31", "#DEE0E3", "#FFC83C"], themeColor: { light: "#EEF0F2", dark: "#111419" } },
+  { id: "kimolus-olive", name: "Whitewash & Olive Green", colors: ["#ECE9E0", "#3C4A1A", "#D6337D"], themeColor: { light: "#ECE9E0", dark: "#141816" } },
+  { id: "koicha-matcha", name: "Deep Plum & Rice White", colors: ["#F3EDE0", "#4A1B2A", "#8CC63F"], themeColor: { light: "#F3EDE0", dark: "#151218" } },
+  { id: "shade-cobalt", name: "Butter Yellow & Chocolate", colors: ["#F7DB8A", "#3E2416", "#1D4ED8"], themeColor: { light: "#F7DB8A", dark: "#141316" } },
+  { id: "blush-burgundy", name: "Burgundy & Blush Pink", colors: ["#F4C9CB", "#6B1630", "#CDE83A"], themeColor: { light: "#F4C9CB", dark: "#191219" } },
+  { id: "steel-ice", name: "Steel Gray & Ice Blue", colors: ["#DDEBF5", "#5B6670", "#FF5A1F"], themeColor: { light: "#DDEBF5", dark: "#171B21" } },
+  { id: "pistachio-sand", name: "Pistachio Green & Warm Sand", colors: ["#EFE3CC", "#5E8F52", "#C8102E"], themeColor: { light: "#EFE3CC", dark: "#18201D" } },
+  { id: "forest-lime", name: "Forest Green & Sandstone", colors: ["#EDE6D2", "#173C31", "#C6E84A"], themeColor: { light: "#EDE6D2", dark: "#0F1619" } },
+  { id: "charcoal-orange", name: "Charcoal & Cream", colors: ["#F2EAD8", "#171719", "#FF5A2A"], themeColor: { light: "#F2EAD8", dark: "#0F1216" } },
+  { id: "navy-violet", name: "Dark Navy & Silver", colors: ["#E4E8F0", "#111A2E", "#8B5CF6"], themeColor: { light: "#E4E8F0", dark: "#0E1219" } },
+  { id: "burgundy-hotpink", name: "Burgundy & Warm White", colors: ["#FFF3E7", "#481A30", "#FF2E7E"], themeColor: { light: "#FFF3E7", dark: "#151219" } },
+  { id: "mauve-lavender", name: "Mauve Taupe & Pale Lavender", colors: ["#D9C3E0", "#6E4E48", "#B49AC4"], themeColor: { light: "#D9C3E0", dark: "#1A181C" } },
+  { id: "cobalt-sun", name: "Cobalt & Studio White", colors: ["#F2F1EC", "#1A3FCC", "#FF8A1F"], themeColor: { light: "#F2F1EC", dark: "#0F172C" } },
+  { id: "black-acid", name: "Black & White", colors: ["#F5F5F2", "#0B0B0B", "#C7F21C"], themeColor: { light: "#F5F5F2", dark: "#0E1015" } },
+  { id: "glacier-lemon", name: "Glacier Blue & Navy", colors: ["#A9D3F5", "#14284F", "#FFE14A"], themeColor: { light: "#A9D3F5", dark: "#0F141D" } },
+  { id: "teal-orange", name: "Deep Teal & Cream", colors: ["#F3ECDD", "#0F3B36", "#FF7A2E"], themeColor: { light: "#F3ECDD", dark: "#0E161A" } },
+  { id: "cream-orchid", name: "Cream & Ink", colors: ["#F1EEE6", "#111111", "#D85AB0"], themeColor: { light: "#F1EEE6", dark: "#0E1115" } },
 ]
 
 type ThemeContextValue = {
