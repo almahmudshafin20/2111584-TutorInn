@@ -421,10 +421,10 @@ test("Home hero illustration supports all eight palette and day/night combinatio
     readFile("src/index.css", "utf8"),
     readFile("src/components/HomeHeroIllustration.tsx", "utf8"),
   ])
-  const palettes = ["royal-blue", "charcoal-red", "nude-mocha", "teal-peach"]
+  const palettes = ["royal-blue", "charcoal-red", "nude-mocha", "teal-peach", "strawberry-scarlet", "grape-orchid", "lemon-olive", "passion-aubergine", "peach-vermilion", "orange-cream", "deep-teal-fuchsia", "warm-umber-cyan", "sky-blue-cloudy", "sapphire-neon", "red-orange-punk", "brown-cream-baby-blue", "sage-tomato", "gray-silver-yellow"]
 
   assert.match(theme, /export type Theme = "light" \| "dark"/)
-  assert.match(theme, /export type PaletteId = "royal-blue" \| "charcoal-red" \| "nude-mocha" \| "teal-peach"/)
+  assert.match(theme, /export type PaletteId = "royal-blue" \| "charcoal-red" \| "nude-mocha" \| "teal-peach" \| "strawberry-scarlet" \| "grape-orchid" \| "lemon-olive" \| "passion-aubergine" \| "peach-vermilion" \| "orange-cream" \| "deep-teal-fuchsia" \| "warm-umber-cyan" \| "sky-blue-cloudy" \| "sapphire-neon" \| "red-orange-punk" \| "brown-cream-baby-blue" \| "sage-tomato" \| "gray-silver-yellow"/)
   for (const palette of palettes) {
     assert.ok(css.includes(`:root[data-palette="${palette}"]`), `Missing light palette tokens for ${palette}`)
     assert.ok(css.includes(`:root[data-theme="dark"][data-palette="${palette}"]`), `Missing dark palette tokens for ${palette}`)
