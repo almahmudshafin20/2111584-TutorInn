@@ -4217,3 +4217,12 @@ select option { background:var(--surface-raised); color:var(--ink); }
 .home-closing p{opacity:.92}
 .home-closing .button.secondary{border-color:var(--page);color:var(--page)}
 .palette-picker-option[aria-pressed="true"]{box-shadow:inset 4px 0 0 var(--highlight)}
+
+/* Layout ideas from the Reels videos: serif accent word, split hero with a colour panel, highlight header button and a short feature list. */
+.serif-accent{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:400;text-transform:none;letter-spacing:-.01em;color:var(--ink)}
+.home-hero-visual{background:var(--accent-soft);border:2px solid var(--ink);border-radius:24px;box-shadow:8px 8px 0 var(--highlight);overflow:hidden}
+.hero-points{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:8px;color:var(--ink);font-weight:600}
+.hero-points li{display:flex;align-items:center;gap:10px}
+.hero-points li::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--highlight);box-shadow:0 0 0 2px var(--ink);flex:0 0 auto}
+.site-header .nav-register{background:var(--highlight);color:var(--on-highlight);border:0;border-radius:999px;box-shadow:0 3px 0 var(--ink)}
+.site-header .nav-register:hover{background:var(--highlight);filter:brightness(1.06)}

@@ -15,12 +15,17 @@ export default function HomePage() {
       <section className="hero home-hero">
         <div className="hero-content">
           <p className="eyebrow">LEARN WITH CONFIDENCE</p>
-          <h1>Find the right tutor.<br /><span>Move forward with confidence.</span></h1>
+          <h1>Find the right tutor.<br /><span>Move forward with <em className="serif-accent">confidence.</em></span></h1>
           <p className="hero-copy">A welcoming place for Students to discover tutors and for Tutors to share their experience, connect and support learning.</p>
           <div className="actions">
             <a className="button primary" href="/register?role=student">Find a tutor</a>
             <a className="button secondary" href="/register?role=tutor">Become a tutor</a>
           </div>
+          <ul className="hero-points" aria-label="What you can do">
+            <li>Browse tutors by subject and level</li>
+            <li>Share a clear profile as a student or tutor</li>
+            <li>Track every tutoring request in one place</li>
+          </ul>
           <p className="hero-note">A clearer way to connect around learning.</p>
         </div>
         <div className="hero-visual home-hero-visual">
