@@ -4315,6 +4315,82 @@ select option { background:var(--surface-raised); color:var(--ink); }
 @media (prefers-reduced-motion: reduce){.hero .button,.home-closing .button,.site-header .nav-register,.hero .button::after,.home-closing .button::after{transition:none;transform:none}}
 
 /* Solid third-colour blocks: the hero tag and the feature icon tiles. No glows, outlines or shadows. */
-.hero .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--highlight);color:var(--on-highlight)}
+.hero .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:var(--accent);color:var(--on-accent)}
 .hero .eyebrow::before{content:none}
-.feature-icon{background:var(--highlight);color:var(--on-highlight)}
+.feature-icon{background:var(--accent);color:var(--on-accent)}
+
+/* Motion patterns (Kulhar design video). Every animation is turned off by prefers-reduced-motion below. */
+@keyframes card-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes shimmer{from{background-position:-200% 0}to{background-position:200% 0}}
+@keyframes squash{0%{scale:1 1}40%{scale:1.35 .8}100%{scale:1 1}}
+@keyframes menu-in{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@keyframes progress-fill{to{transform:scaleX(1)}}
+
+/* 1. Search Expand: the field widens when focused */
+.search-expand input{flex:1 1 180px;max-width:240px;transition:max-width .3s ease}
+.search-expand input:focus{max-width:100%}
+
+/* 2. Skeleton Handoff: placeholders shimmer, then real cards fade in */
+.skeleton{background:linear-gradient(90deg,var(--accent-soft) 25%,var(--surface) 50%,var(--accent-soft) 75%);background-size:200% 100%;animation:shimmer 1.4s linear infinite;border-radius:10px}
+.skeleton-card{display:flex;gap:14px;align-items:center}
+.skeleton-avatar{width:48px;height:48px;border-radius:50%;flex:0 0 auto}
+.skeleton-lines{display:grid;gap:10px;flex:1;min-width:0}
+.skeleton-line{display:block;height:12px}
+.skeleton-line.wide{width:60%;height:16px}
+.posts-panel .profile-list>.profile-card{animation:card-in .35s ease both}
+
+/* 3. Tab Pill Glide: one pill slides between tabs */
+.tab-pills{position:relative;display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:var(--accent-soft)}
+.tab-pill{position:relative;z-index:1;border:0;background:transparent;color:var(--ink);padding:8px 16px;border-radius:999px;font:inherit;font-weight:700;cursor:pointer}
+.tab-pill[aria-selected="true"]{color:var(--on-accent)}
+.tab-pill-indicator{position:absolute;top:4px;bottom:4px;left:0;border-radius:999px;background:var(--accent);transition:transform .35s cubic-bezier(.3,.7,.2,1),width .35s}
+
+/* 4. Toggle Squash: the knob stretches as it travels */
+.toggle-switch{position:relative;width:56px;height:32px;border:1.5px solid var(--ink);border-radius:999px;background:var(--surface);cursor:pointer;padding:0;flex:0 0 auto}
+.toggle-switch.is-on{background:var(--accent);border-color:var(--accent)}
+.toggle-knob{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--ink);transition:transform .3s cubic-bezier(.3,.7,.2,1)}
+.toggle-switch.is-on .toggle-knob{transform:translateX(24px);background:var(--on-accent)}
+.toggle-switch.is-squash .toggle-knob{animation:squash .45s ease}
+
+/* 5. Origin-Aware Menu: the dropdown grows from its trigger */
+.origin-menu{position:relative;display:inline-block}
+.origin-menu>summary{list-style:none;cursor:pointer}
+.origin-menu>summary::-webkit-details-marker{display:none}
+.origin-menu-panel{position:absolute;top:calc(100% + 8px);left:0;z-index:5;display:grid;min-width:160px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);transform-origin:top left}
+.origin-menu[open] .origin-menu-panel{animation:menu-in .25s cubic-bezier(.3,.7,.2,1)}
+.origin-menu-panel button{border:0;background:transparent;color:var(--ink);padding:10px 12px;border-radius:10px;text-align:left;font:inherit;cursor:pointer}
+.origin-menu-panel button:hover,.origin-menu-panel button:focus-visible{background:var(--accent-soft)}
+
+/* 6. Magnetic Button: the control leans toward the pointer */
+.magnetic{transition:transform .25s cubic-bezier(.3,.7,.2,1)}
+
+/* 7. Button to Progress: fill runs while the action is in progress */
+.progress-button{position:relative;overflow:hidden;min-width:180px;min-height:48px;padding:0 22px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.progress-button-fill{position:absolute;inset:0;background:var(--accent);transform-origin:left;transform:scaleX(0);pointer-events:none}
+.progress-button[data-state="running"] .progress-button-fill{animation:progress-fill 1.2s linear forwards}
+.progress-button[data-state="done"] .progress-button-fill{transform:scaleX(1)}
+.progress-button-label{position:relative}
+.progress-button:disabled{cursor:default}
+
+/* 8. Velocity Tilt: swings harder the faster it is dragged */
+.velocity-tilt{display:inline-block;touch-action:pan-y;cursor:grab;transition:transform .45s cubic-bezier(.3,.7,.2,1)}
+.velocity-tilt:active{cursor:grabbing}
+
+/* 9. Hold to Confirm: holding fills the bar; the action runs when full */
+.hold-button{position:relative;overflow:hidden;min-height:48px;padding:0 22px;border:1.5px solid var(--ink);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;touch-action:none;user-select:none}
+.hold-button-fill{position:absolute;inset:0;background:var(--accent);transform-origin:left;transform:scaleX(0);pointer-events:none}
+.hold-button-label{position:relative}
+
+/* 10. Liquid Heart: the button fills like liquid and pops */
+.like-button{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.like-fill{position:absolute;inset:0;background:var(--accent);transform:translateY(100%);transition:transform .5s cubic-bezier(.3,.7,.2,1);pointer-events:none}
+.like-button.is-liked{color:var(--on-accent)}
+.like-button.is-liked .like-fill{transform:translateY(0)}
+.like-icon,.like-label{position:relative}
+.like-button.is-popping .like-icon{animation:like-pop .4s ease}
+@keyframes like-pop{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+
+@media (prefers-reduced-motion: reduce){
+  .skeleton,.posts-panel .profile-list>.profile-card,.toggle-switch.is-squash .toggle-knob,.origin-menu[open] .origin-menu-panel,.progress-button[data-state="running"] .progress-button-fill,.like-button.is-popping .like-icon,.search-expand input,.tab-pill-indicator,.toggle-knob,.like-fill,.magnetic,.velocity-tilt{animation:none!important;transition:none!important}
+  .progress-button[data-state="running"] .progress-button-fill{transform:scaleX(1)}
+}

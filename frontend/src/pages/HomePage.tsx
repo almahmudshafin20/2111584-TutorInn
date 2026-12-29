@@ -1,5 +1,6 @@
 import { AppLayout as Layout } from "../layouts/AppLayout"
 import HomeHeroIllustration from "../components/HomeHeroIllustration"
+import { MagneticLink } from "../components/Motion"
 
 const iconProps = { viewBox: "0 0 24 24", width: 22, height: 22, fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true, focusable: false }
 
@@ -48,7 +49,7 @@ export default function HomePage() {
           <p>Create a free account in a few minutes and start with the next step that fits you.</p>
         </div>
         <div className="actions">
-          <a className="button primary" href="/register?role=student">Find a tutor</a>
+          <MagneticLink href="/register?role=student">Find a tutor</MagneticLink>
           <a className="button secondary" href="/register?role=tutor">Become a tutor</a>
         </div>
       </section>
